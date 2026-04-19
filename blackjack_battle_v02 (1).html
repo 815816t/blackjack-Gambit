@@ -1,0 +1,3450 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ブラックジャック対戦 v0.2</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", sans-serif;
+    background: #0f2818;
+    color: #e8e8e8;
+    min-height: 100vh;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  h1 {
+    font-size: 17px;
+    font-weight: 500;
+    margin-bottom: 2px;
+  }
+  .version {
+    font-size: 11px;
+    color: #888;
+    margin-bottom: 8px;
+  }
+  .table {
+    width: 100%;
+    max-width: 680px;
+    background: #14512e;
+    border-radius: 12px;
+    padding: 12px 14px;
+    border: 2px solid #1f7040;
+    box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.4);
+  }
+  .section {
+    margin-bottom: 12px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    transition: background 0.3s ease, box-shadow 0.3s ease;
+  }
+  .section.active-turn {
+    background: rgba(251, 191, 36, 0.1);
+    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.5);
+  }
+  .section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 4px;
+    padding: 0 2px;
+  }
+  .section-title {
+    font-size: 14px;
+    color: #a0c0b0;
+    letter-spacing: 1px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  /* 特殊カード所持枚数バッジ（相手側用、小さく枚数だけ） */
+  .specials-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 11px;
+    color: #c8d0d8;
+    background: rgba(0, 0, 0, 0.3);
+    padding: 2px 8px;
+    border-radius: 10px;
+    border: 1px solid rgba(200, 210, 220, 0.2);
+    letter-spacing: 0;
+  }
+  /* コイン表示行（名前と並べずに独立した短い行） */
+  .coin-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 4px;
+  }
+  .turn-badge {
+    font-size: 10px;
+    background: #fbbf24;
+    color: #000;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-weight: 500;
+    letter-spacing: 1px;
+    display: none;
+  }
+  .section.active-turn .turn-badge {
+    display: inline-block;
+  }
+  .status-badge {
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    letter-spacing: 1px;
+    display: none;
+  }
+  .status-badge.stand {
+    background: #60a5fa;
+    color: #001a40;
+    display: inline-block;
+  }
+  .status-badge.bust {
+    background: #f87171;
+    color: #3a0000;
+    display: inline-block;
+  }
+  .score {
+    font-size: 22px;
+    font-weight: 500;
+    color: #fff;
+    min-width: 40px;
+    text-align: right;
+    transition: color 0.3s ease;
+  }
+  .score.bust {
+    color: #f87171;
+  }
+  .score.twentyone {
+    color: #fbbf24;
+  }
+  .hand {
+    display: flex;
+    gap: 6px;
+    min-height: 96px;
+    padding: 4px 2px;
+    flex-wrap: wrap;
+  }
+  .card-game {
+    width: 64px;
+    height: 92px;
+    background:
+      linear-gradient(145deg, #fffdf7 0%, #f5f2e8 100%);
+    border-radius: 7px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 5px 6px;
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.9) inset,
+      0 -1px 0 rgba(0, 0, 0, 0.1) inset,
+      0 4px 10px rgba(0, 0, 0, 0.35),
+      0 1px 2px rgba(0, 0, 0, 0.2);
+    color: #1a1a1a;
+    position: relative;
+    transform-origin: bottom center;
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    overflow: hidden;
+  }
+  .card-game::before {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border: 0.5px solid rgba(0, 0, 0, 0.1);
+    border-radius: 4px;
+    pointer-events: none;
+  }
+  .card-game.face-down {
+    background:
+      repeating-linear-gradient(
+        45deg,
+        #3a2d6a 0px,
+        #3a2d6a 4px,
+        #2a1d5a 4px,
+        #2a1d5a 8px
+      ),
+      linear-gradient(135deg, #4a3d7a 0%, #2a1d5a 50%, #4a3d7a 100%);
+    color: transparent;
+    border-color: rgba(255, 255, 255, 0.15);
+  }
+  .card-game.face-down::before {
+    border: 1px solid rgba(252, 211, 77, 0.5);
+    border-radius: 4px;
+  }
+  .card-game.face-down::after {
+    content: "♠";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 32px;
+    color: rgba(252, 211, 77, 0.3);
+    font-weight: 700;
+  }
+  .card-game.flipping {
+    animation: cardFlip 0.5s ease-out;
+  }
+  @keyframes cardFlip {
+    0% { transform: rotateY(180deg); }
+    100% { transform: rotateY(0); }
+  }
+  .card-game.dealing {
+    animation: dealIn 0.4s ease-out;
+  }
+  @keyframes dealIn {
+    0% { opacity: 0; transform: translateY(-80px) rotate(-20deg) scale(0.7); }
+    100% { opacity: 1; transform: translateY(0) rotate(0) scale(1); }
+  }
+  .card-top, .card-bottom {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1;
+    z-index: 1;
+    position: relative;
+  }
+  .card-bottom {
+    transform: rotate(180deg);
+  }
+  .card-rank {
+    font-size: 16px;
+    font-weight: 700;
+    font-family: "Georgia", "Times New Roman", serif;
+    letter-spacing: -0.5px;
+  }
+  .card-center {
+    text-align: center;
+    font-size: 30px;
+    line-height: 1;
+    color: #333;
+    font-family: "Georgia", "Times New Roman", serif;
+    font-weight: 700;
+    z-index: 1;
+    position: relative;
+    text-shadow:
+      1px 1px 0 rgba(255, 255, 255, 0.8),
+      -1px -1px 0 rgba(0, 0, 0, 0.1);
+  }
+  /* 絵札（J, Q, K）とAの特別な装飾 */
+  .card-game[data-rank="A"] .card-center,
+  .card-game[data-rank="K"] .card-center,
+  .card-game[data-rank="Q"] .card-center,
+  .card-game[data-rank="J"] .card-center {
+    color: #8b0000;
+    font-style: italic;
+  }
+  .card-game[data-rank="A"] .card-rank,
+  .card-game[data-rank="K"] .card-rank,
+  .card-game[data-rank="Q"] .card-rank,
+  .card-game[data-rank="J"] .card-rank {
+    color: #8b0000;
+  }
+
+  .message {
+    text-align: center;
+    padding: 8px 12px;
+    background: rgba(0, 0, 0, 0.3);
+    border-radius: 6px;
+    font-size: 13px;
+    margin: 6px 0;
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .message.win {
+    background: rgba(74, 222, 128, 0.2);
+    color: #4ade80;
+  }
+  .message.lose {
+    background: rgba(248, 113, 113, 0.2);
+    color: #f87171;
+  }
+  .message.push {
+    background: rgba(251, 191, 36, 0.15);
+    color: #fbbf24;
+  }
+  .message.double-bust {
+    background: rgba(180, 30, 30, 0.3);
+    color: #fca5a5;
+  }
+
+  .controls {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    margin-top: 8px;
+  }
+  button {
+    padding: 9px 18px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    background: rgba(0, 0, 0, 0.3);
+    color: #fff;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background 0.15s ease;
+  }
+  button:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.15);
+  }
+  button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+  button.primary {
+    background: #1f7040;
+    border-color: #2f9050;
+  }
+  button.primary:hover:not(:disabled) {
+    background: #2f9050;
+  }
+
+  /* 山札の可視化 */
+  .deck-view {
+    background: rgba(0, 0, 0, 0.25);
+    border-radius: 8px;
+    padding: 12px;
+    margin-top: 16px;
+  }
+  .deck-view-title {
+    font-size: 11px;
+    color: #8aa898;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .deck-remaining {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .mini-card {
+    width: 32px;
+    height: 44px;
+    background: #fff;
+    color: #1a1a1a;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 700;
+    transition: opacity 0.3s ease, background 0.3s ease;
+  }
+  .mini-card.used {
+    background: #1a2818;
+    color: #3a5a48;
+    opacity: 0.4;
+  }
+
+  .stats {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 12px;
+    padding: 8px 4px;
+    font-size: 12px;
+    color: #8aa898;
+  }
+  .stat-item {
+    display: flex;
+    gap: 6px;
+  }
+  .stat-label { color: #6a8878; }
+  .stat-value { color: #c8e0d0; font-weight: 500; }
+
+  /* 山札ビジュアル */
+  .deck-visual {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .deck-stack {
+    position: relative;
+    width: 62px;
+    height: 90px;
+  }
+  .deck-stack .stack-card {
+    position: absolute;
+    width: 62px;
+    height: 90px;
+    background: linear-gradient(135deg, #4a3d7a 0%, #2a1d5a 50%, #4a3d7a 100%);
+    border-radius: 6px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+  }
+  .deck-stack .stack-card::after {
+    content: "";
+    position: absolute;
+    top: 6px; left: 6px; right: 6px; bottom: 6px;
+    border: 2px solid rgba(255, 255, 255, 0.25);
+    border-radius: 3px;
+  }
+  .deck-stack.empty .stack-card {
+    display: none;
+  }
+  .deck-stack.empty::after {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    border: 2px dashed rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+  }
+  .deck-label {
+    font-size: 11px;
+    color: #8aa898;
+    letter-spacing: 1px;
+  }
+  .deck-count-num {
+    font-size: 13px;
+    color: #fde047;
+    font-weight: 500;
+  }
+  /* 特殊カード（メタリック） */
+  .special-cards-area {
+    margin-top: 4px;
+    padding: 4px 6px;
+    background: rgba(0, 0, 0, 0.2);
+    border-radius: 6px;
+  }
+  .special-cards-title {
+    font-size: 10px;
+    color: #8aa898;
+    letter-spacing: 1px;
+    margin-bottom: 4px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  /* カード一覧を開くボタン */
+  .card-list-btn {
+    font-size: 10px;
+    padding: 3px 10px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(200, 210, 220, 0.3);
+    border-radius: 10px;
+    color: #c8d0d8;
+    cursor: pointer;
+    letter-spacing: 0.5px;
+    transition: background 0.15s ease;
+  }
+  .card-list-btn:hover {
+    background: rgba(255, 255, 255, 0.18);
+  }
+  /* カード一覧ダイアログ */
+  .card-list-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0, 0, 0, 0.75);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 40;
+    padding: 16px;
+  }
+  .card-list-overlay.show {
+    display: flex;
+  }
+  .card-list-dialog {
+    width: 100%;
+    max-width: 680px;
+    max-height: 90vh;
+    background: #14512e;
+    border: 2px solid #1f7040;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .card-list-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(0, 0, 0, 0.2);
+  }
+  .card-list-title {
+    font-size: 15px;
+    color: #fde047;
+    font-weight: 500;
+    letter-spacing: 1px;
+  }
+  .card-list-close {
+    font-size: 16px;
+    background: transparent;
+    border: none;
+    color: #a0c0b0;
+    cursor: pointer;
+    padding: 4px 10px;
+    border-radius: 6px;
+    line-height: 1;
+  }
+  .card-list-close:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+  }
+  .card-list-body {
+    padding: 12px;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 8px;
+  }
+  .card-list-entry {
+    display: flex;
+    gap: 10px;
+    padding: 8px;
+    background: rgba(0, 0, 0, 0.25);
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+  .card-list-entry .entry-visual {
+    flex-shrink: 0;
+  }
+  .card-list-entry .entry-text {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .card-list-entry .entry-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: #fde047;
+    letter-spacing: 0.5px;
+  }
+  .card-list-entry .entry-desc {
+    font-size: 11px;
+    color: #c8e0d0;
+    line-height: 1.4;
+  }
+  .card-list-entry .entry-tags {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-top: 2px;
+  }
+  .card-list-entry .entry-tag {
+    font-size: 9px;
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #8aa898;
+    letter-spacing: 0.3px;
+  }
+  .card-list-entry .entry-tag.persistent {
+    background: rgba(190, 24, 93, 0.2);
+    color: #fbcfe8;
+  }
+  .card-list-entry .entry-tag.instant {
+    background: rgba(234, 88, 12, 0.2);
+    color: #fed7aa;
+  }
+  .card-list-entry .entry-tag.dud {
+    background: rgba(120, 113, 108, 0.3);
+    color: #d6d3d1;
+  }
+  .special-cards-list {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-height: 54px;
+  }
+  .special-card {
+    width: 54px;
+    height: 54px;
+    background: linear-gradient(135deg,
+      #c8d0d8 0%,
+      #8a92a0 25%,
+      #5a6270 50%,
+      #8a92a0 75%,
+      #c8d0d8 100%);
+    border: 1px solid #d0d8e0;
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #1a1d2e;
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    user-select: none;
+    padding: 2px;
+    text-align: center;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.5), 0 2px 4px rgba(0, 0, 0, 0.3);
+    position: relative;
+    overflow: hidden;
+    line-height: 1;
+  }
+  .special-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -50%;
+    width: 50%;
+    height: 100%;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.4) 50%,
+      transparent 100%
+    );
+    animation: metallicShine 3s ease-in-out infinite;
+    pointer-events: none;
+  }
+  @keyframes metallicShine {
+    0%, 100% { left: -50%; }
+    50% { left: 100%; }
+  }
+  .special-card.goal-card {
+    background: linear-gradient(135deg,
+      #fde68a 0%,
+      #b8860b 25%,
+      #6b4e00 50%,
+      #b8860b 75%,
+      #fde68a 100%);
+    border-color: #fef3c7;
+    color: #3a2a00;
+  }
+  .special-card.coin-card {
+    background: linear-gradient(135deg,
+      #fde047 0%,
+      #ca8a04 25%,
+      #713f12 50%,
+      #ca8a04 75%,
+      #fde047 100%);
+    border-color: #fef9c3;
+    color: #3a2a00;
+  }
+  .special-card.betup-card {
+    background: linear-gradient(135deg,
+      #fecaca 0%,
+      #dc2626 25%,
+      #7f1d1d 50%,
+      #dc2626 75%,
+      #fecaca 100%);
+    border-color: #fee2e2;
+    color: #3a0a0a;
+  }
+  /* BET++ — 深紅＆ゴールドアクセント、BET+より派手 */
+  .special-card.betup2-card {
+    background: linear-gradient(135deg,
+      #fecaca 0%,
+      #991b1b 20%,
+      #450a0a 50%,
+      #991b1b 80%,
+      #fecaca 100%);
+    border-color: #fbbf24;
+    color: #1a0000;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.6), 0 0 8px rgba(220, 38, 38, 0.6), 0 2px 4px rgba(0, 0, 0, 0.4);
+  }
+  /* SHIELD — 青系、金属的な盾の質感 */
+  .special-card.shield-card {
+    background: linear-gradient(135deg,
+      #dbeafe 0%,
+      #2563eb 25%,
+      #1e3a8a 50%,
+      #2563eb 75%,
+      #dbeafe 100%);
+    border-color: #eff6ff;
+    color: #0a1e3a;
+  }
+  /* SHIELD++ — よりハイライトの効いた鮮やかなシアン＆ゴールドの縁取り */
+  .special-card.shield2-card {
+    background: linear-gradient(135deg,
+      #cffafe 0%,
+      #0891b2 20%,
+      #164e63 50%,
+      #0891b2 80%,
+      #cffafe 100%);
+    border-color: #fbbf24;
+    color: #052e3a;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.7), 0 0 8px rgba(8, 145, 178, 0.6), 0 2px 4px rgba(0, 0, 0, 0.4);
+  }
+  /* betdown-card は後方互換のため残す（CANCEL巻き戻しなどで参照される可能性） */
+  .special-card.betdown-card {
+    background: linear-gradient(135deg,
+      #bae6fd 0%,
+      #0284c7 25%,
+      #075985 50%,
+      #0284c7 75%,
+      #bae6fd 100%);
+    border-color: #e0f2fe;
+    color: #0a1e3a;
+  }
+  /* RAISE — 深い琥珀色＋金縁、永続効果を表す重厚感 */
+  .special-card.raise-card {
+    background: linear-gradient(135deg,
+      #fef3c7 0%,
+      #d97706 25%,
+      #78350f 50%,
+      #d97706 75%,
+      #fef3c7 100%);
+    border-color: #fbbf24;
+    color: #1c1003;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.7), 0 0 10px rgba(217, 119, 6, 0.7), 0 2px 4px rgba(0, 0, 0, 0.4);
+  }
+  /* SWAP — 紫と青の2色グラデ、入れ替え感を表す */
+  .special-card.swap-card {
+    background: linear-gradient(135deg,
+      #c084fc 0%,
+      #7c3aed 30%,
+      #1e40af 50%,
+      #2563eb 70%,
+      #60a5fa 100%);
+    border-color: #e9d5ff;
+    color: #f3e8ff;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.4), 0 0 8px rgba(124, 58, 237, 0.6), 0 2px 4px rgba(0, 0, 0, 0.4);
+  }
+  .special-card.burn-card {
+    background: linear-gradient(135deg,
+      #fed7aa 0%,
+      #ea580c 25%,
+      #7c2d12 50%,
+      #ea580c 75%,
+      #fed7aa 100%);
+    border-color: #ffedd5;
+    color: #3a1a00;
+  }
+  .special-card.double-card {
+    background: linear-gradient(135deg,
+      #e9d5ff 0%,
+      #7c3aed 25%,
+      #4c1d95 50%,
+      #7c3aed 75%,
+      #e9d5ff 100%);
+    border-color: #f3e8ff;
+    color: #2a0a4a;
+  }
+  .special-card.nogoal-card {
+    background: linear-gradient(135deg,
+      #d4d4d8 0%,
+      #27272a 25%,
+      #09090b 50%,
+      #27272a 75%,
+      #d4d4d8 100%);
+    border-color: #e4e4e7;
+    color: #f4f4f5;
+  }
+  .special-card.cancel-card {
+    background: linear-gradient(135deg,
+      #fbcfe8 0%,
+      #be185d 25%,
+      #500724 50%,
+      #be185d 75%,
+      #fbcfe8 100%);
+    border-color: #fce7f3;
+    color: #4a0a1a;
+  }
+  .special-card.reveal-card {
+    background: linear-gradient(135deg,
+      #a7f3d0 0%,
+      #059669 25%,
+      #064e3b 50%,
+      #059669 75%,
+      #a7f3d0 100%);
+    border-color: #d1fae5;
+    color: #052e1a;
+  }
+  /* しょぼカード（DRAW 0 / GOAL 18 など） - くすんだ色合いで「ハズレ感」を表現 */
+  .special-card.dud-card {
+    background: linear-gradient(135deg,
+      #a8a29e 0%,
+      #78716c 25%,
+      #44403c 50%,
+      #78716c 75%,
+      #a8a29e 100%);
+    border-color: #d6d3d1;
+    color: #292524;
+    opacity: 0.85;
+  }
+  .special-card.dud-card::before {
+    /* しょぼカードは光沢を弱める */
+    animation-duration: 6s;
+    opacity: 0.3;
+  }
+  /* BIG SHOW（ブラフカード） - やたら派手な金色 */
+  .special-card.bluff-card {
+    background: linear-gradient(135deg,
+      #fef3c7 0%,
+      #eab308 15%,
+      #f59e0b 30%,
+      #fef3c7 50%,
+      #f59e0b 70%,
+      #eab308 85%,
+      #fef3c7 100%);
+    border-color: #fffbeb;
+    color: #451a03;
+    box-shadow:
+      inset 0 1px 2px rgba(255, 255, 255, 0.8),
+      0 0 8px rgba(245, 158, 11, 0.6),
+      0 2px 4px rgba(0, 0, 0, 0.3);
+  }
+  .special-card.bluff-card::before {
+    animation-duration: 1.2s;
+  }
+  /* SCRAP（圧縮ドロー） - 産業的な濃い銀 */
+  .special-card.scrap-card {
+    background: linear-gradient(135deg,
+      #e7e5e4 0%,
+      #57534e 25%,
+      #292524 50%,
+      #57534e 75%,
+      #e7e5e4 100%);
+    border-color: #f5f5f4;
+    color: #f5f5f4;
+  }
+  .special-card:hover:not(.disabled) {
+    transform: translateY(-3px);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.5), 0 6px 12px rgba(180, 190, 200, 0.5);
+  }
+  .special-card.disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .special-card.face-down {
+    background: linear-gradient(135deg, #3a4050 0%, #1a1d2e 50%, #3a4050 100%);
+    border-color: rgba(200, 210, 220, 0.3);
+    color: transparent;
+  }
+  .special-card.face-down::before {
+    display: none;
+  }
+  .special-card.face-down .sc-label,
+  .special-card.face-down .sc-value,
+  .special-card.face-down .sc-sub {
+    visibility: hidden;
+  }
+  .sc-label {
+    font-size: 7px;
+    letter-spacing: 0.3px;
+    font-weight: 500;
+    position: relative;
+    z-index: 1;
+  }
+  .sc-value {
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1;
+    margin: 1px 0;
+    position: relative;
+    z-index: 1;
+  }
+  .sc-sub {
+    font-size: 7px;
+    position: relative;
+    z-index: 1;
+  }
+  .special-card.using {
+    animation: specialUse 0.6s ease-out;
+  }
+  @keyframes specialUse {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.3) rotate(5deg); box-shadow: 0 0 30px rgba(200, 210, 220, 0.9); }
+    100% { transform: scale(0) rotate(15deg); opacity: 0; }
+  }
+  /* SCRAPモード中、手札の特殊カードを選んで捨てるときの演出 */
+  .special-card.scrap-target {
+    cursor: pointer;
+    animation: scrapPulse 1.2s ease-in-out infinite;
+    outline: 2px dashed #ef4444;
+    outline-offset: 3px;
+  }
+  .special-card.scrap-target:hover {
+    transform: translateY(-6px) scale(1.05);
+    box-shadow: 0 0 20px rgba(239, 68, 68, 0.7);
+  }
+  @keyframes scrapPulse {
+    0%, 100% { outline-color: rgba(239, 68, 68, 0.5); }
+    50% { outline-color: rgba(239, 68, 68, 1); }
+  }
+
+  /* ゴール表示 */
+  .goal-indicator {
+    display: inline-block;
+    padding: 2px 10px;
+    background: rgba(251, 191, 36, 0.15);
+    color: #fcd34d;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 1px;
+    margin-left: 8px;
+    transition: background 0.3s ease;
+  }
+  .goal-indicator.changed {
+    background: rgba(251, 191, 36, 0.3);
+    animation: goalChange 0.8s ease-out;
+  }
+  @keyframes goalChange {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.3); background: rgba(251, 191, 36, 0.6); }
+    100% { transform: scale(1); }
+  }
+
+  /* 使用された特殊カードの公開演出 */
+  .reveal-zone {
+    position: relative;
+    height: 0;
+    margin: 0;
+    pointer-events: none;
+  }
+  .revealed-special {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 8;
+    width: 100px;
+    height: 140px;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 30px rgba(255, 255, 255, 0.6);
+    animation: revealPopup 1.8s ease-out forwards;
+    color: #1a1d2e;
+    overflow: hidden;
+  }
+  @keyframes revealPopup {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3) rotate(-10deg); }
+    15% { opacity: 1; transform: translate(-50%, -50%) scale(1.15) rotate(0deg); }
+    75% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(0.8) translateY(-30px); }
+  }
+  .revealed-special .sc-label {
+    font-size: 12px;
+  }
+  .revealed-special .sc-value {
+    font-size: 40px;
+  }
+  .revealed-special .sc-sub {
+    font-size: 11px;
+  }
+
+  /* BIG SHOW専用のド派手演出 */
+  .big-show-overlay {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 9;
+    pointer-events: none;
+    text-align: center;
+    animation: bigShowMain 2.4s ease-out forwards;
+  }
+  @keyframes bigShowMain {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0); }
+    10% { opacity: 1; transform: translate(-50%, -50%) scale(1.5); }
+    20% { transform: translate(-50%, -50%) scale(1); }
+    85% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.2); }
+  }
+  .big-show-text {
+    font-size: 48px;
+    font-weight: 900;
+    letter-spacing: 6px;
+    background: linear-gradient(
+      135deg,
+      #fef3c7 0%,
+      #eab308 25%,
+      #f59e0b 50%,
+      #eab308 75%,
+      #fef3c7 100%
+    );
+    background-size: 200% 200%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow:
+      0 0 20px rgba(245, 158, 11, 0.9),
+      0 0 40px rgba(245, 158, 11, 0.5);
+    animation: bigShowShimmer 0.8s linear infinite;
+    filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.8));
+  }
+  @keyframes bigShowShimmer {
+    0% { background-position: 0% 0%; }
+    100% { background-position: 200% 0%; }
+  }
+  .big-show-sub {
+    font-size: 14px;
+    color: #fbbf24;
+    letter-spacing: 3px;
+    margin-top: 8px;
+    opacity: 0.8;
+  }
+  /* 周囲に光の放射線エフェクト */
+  .big-show-rays {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 400px;
+    height: 400px;
+    transform: translate(-50%, -50%);
+    background: conic-gradient(
+      from 0deg,
+      transparent 0deg,
+      rgba(251, 191, 36, 0.3) 10deg,
+      transparent 20deg,
+      transparent 40deg,
+      rgba(251, 191, 36, 0.3) 50deg,
+      transparent 60deg,
+      transparent 80deg,
+      rgba(251, 191, 36, 0.3) 90deg,
+      transparent 100deg,
+      transparent 120deg,
+      rgba(251, 191, 36, 0.3) 130deg,
+      transparent 140deg,
+      transparent 160deg,
+      rgba(251, 191, 36, 0.3) 170deg,
+      transparent 180deg,
+      transparent 200deg,
+      rgba(251, 191, 36, 0.3) 210deg,
+      transparent 220deg,
+      transparent 240deg,
+      rgba(251, 191, 36, 0.3) 250deg,
+      transparent 260deg,
+      transparent 280deg,
+      rgba(251, 191, 36, 0.3) 290deg,
+      transparent 300deg,
+      transparent 320deg,
+      rgba(251, 191, 36, 0.3) 330deg,
+      transparent 340deg
+    );
+    pointer-events: none;
+    z-index: 7;
+    animation: bigShowRotate 2.4s linear forwards;
+    border-radius: 50%;
+  }
+  @keyframes bigShowRotate {
+    0% { opacity: 0; transform: translate(-50%, -50%) rotate(0deg) scale(0.5); }
+    15% { opacity: 1; transform: translate(-50%, -50%) rotate(60deg) scale(1); }
+    85% { opacity: 0.7; transform: translate(-50%, -50%) rotate(400deg) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) rotate(500deg) scale(1.5); }
+  }
+  .deck-stack-wrapper {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 12px;
+    margin: 4px 0 6px;
+    padding: 0 4px;
+  }
+  .deck-stack {
+    position: relative;
+    width: 62px;
+    height: 90px;
+  }
+  .deck-stack-card {
+    position: absolute;
+    width: 62px;
+    height: 90px;
+    background: linear-gradient(135deg, #4a3d7a 0%, #2a1d5a 50%, #4a3d7a 100%);
+    border-radius: 6px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+  }
+  .deck-stack-card::after {
+    content: "";
+    position: absolute;
+    top: 6px; left: 6px; right: 6px; bottom: 6px;
+    border: 2px solid rgba(255, 255, 255, 0.25);
+    border-radius: 3px;
+  }
+  .deck-stack.empty::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px dashed rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+  }
+  .deck-info-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+    color: #8aa898;
+  }
+  .deck-info-text .deck-count-num {
+    color: #c8e0d0;
+    font-size: 22px;
+    font-weight: 500;
+    line-height: 1;
+  }
+  .deck-info-text .deck-count-label {
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: #6a8878;
+  }
+
+  /* 使用済み特殊カード表示（山札の横） */
+  .used-specials {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    flex-wrap: wrap;
+    max-width: 260px;
+    min-height: 90px;
+    padding: 4px 0 4px 8px;
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .used-specials:empty::before {
+    content: "使用済みなし";
+    font-size: 10px;
+    color: #4a6858;
+  }
+  .used-specials-label {
+    font-size: 9px;
+    color: #6a8878;
+    letter-spacing: 1px;
+    width: 100%;
+    margin-bottom: 2px;
+  }
+  .used-special-item {
+    width: 38px;
+    height: 52px;
+    border-radius: 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: 8px;
+    text-align: center;
+    padding: 2px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    position: relative;
+    color: #1a1d2e;
+  }
+  .used-special-item .usi-label {
+    font-size: 7px;
+    letter-spacing: 0.3px;
+  }
+  .used-special-item .usi-value {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1;
+  }
+  /* 使用済み特殊カード（山札の横）の視覚的な所有者表現 */
+  /* 自分のカード：下から突き上げた感 */
+  .used-special-item.owned-player {
+    transform: translateY(6px) rotate(-4deg);
+    margin-right: 6px;
+  }
+  /* 相手のカード：上から降りてきた感 */
+  .used-special-item.owned-cpu {
+    transform: translateY(-6px) rotate(4deg);
+    margin-right: 6px;
+  }
+
+  /* 使用済み特殊カードエリア自体に少し余白 */
+  .used-specials {
+    padding-top: 12px;
+    padding-bottom: 12px;
+    align-items: center;
+  }
+
+  .used-special-item .usi-owner {
+    display: none;  /* テキスト表示は廃止、視覚で区別 */
+  }
+  .used-special-item.silver-card {
+    background: linear-gradient(135deg, #c8d0d8 0%, #8a92a0 50%, #c8d0d8 100%);
+    border: 1px solid #d0d8e0;
+  }
+  .used-special-item.goal-card {
+    background: linear-gradient(135deg, #fde68a 0%, #b8860b 50%, #fde68a 100%);
+    border: 1px solid #fef3c7;
+    color: #3a2a00;
+  }
+  .used-special-item.coin-card {
+    background: linear-gradient(135deg, #fde047 0%, #ca8a04 50%, #fde047 100%);
+    border: 1px solid #fef9c3;
+    color: #3a2a00;
+  }
+  .used-special-item.betup-card {
+    background: linear-gradient(135deg, #fecaca 0%, #dc2626 50%, #fecaca 100%);
+    border: 1px solid #fee2e2;
+    color: #3a0a0a;
+  }
+  .used-special-item.betup2-card {
+    background: linear-gradient(135deg, #fecaca 0%, #991b1b 50%, #fecaca 100%);
+    border: 1px solid #fbbf24;
+    color: #1a0000;
+  }
+  .used-special-item.shield-card {
+    background: linear-gradient(135deg, #dbeafe 0%, #2563eb 50%, #dbeafe 100%);
+    border: 1px solid #eff6ff;
+    color: #0a1e3a;
+  }
+  .used-special-item.shield2-card {
+    background: linear-gradient(135deg, #cffafe 0%, #0891b2 50%, #cffafe 100%);
+    border: 1px solid #fbbf24;
+    color: #052e3a;
+  }
+  .used-special-item.betdown-card {
+    background: linear-gradient(135deg, #bae6fd 0%, #0284c7 50%, #bae6fd 100%);
+    border: 1px solid #e0f2fe;
+    color: #0a1e3a;
+  }
+  .used-special-item.raise-card {
+    background: linear-gradient(135deg, #fef3c7 0%, #d97706 50%, #fef3c7 100%);
+    border: 1px solid #fbbf24;
+    color: #1c1003;
+  }
+  .used-special-item.swap-card {
+    background: linear-gradient(135deg, #c084fc 0%, #1e40af 50%, #60a5fa 100%);
+    border: 1px solid #e9d5ff;
+    color: #f3e8ff;
+  }
+  .used-special-item.burn-card {
+    background: linear-gradient(135deg, #fed7aa 0%, #ea580c 50%, #fed7aa 100%);
+    border: 1px solid #ffedd5;
+    color: #3a1a00;
+  }
+  .used-special-item.double-card {
+    background: linear-gradient(135deg, #e9d5ff 0%, #7c3aed 50%, #e9d5ff 100%);
+    border: 1px solid #f3e8ff;
+    color: #2a0a4a;
+  }
+  .used-special-item.nogoal-card {
+    background: linear-gradient(135deg, #d4d4d8 0%, #27272a 50%, #d4d4d8 100%);
+    border: 1px solid #e4e4e7;
+    color: #f4f4f5;
+  }
+  .used-special-item.cancel-card {
+    background: linear-gradient(135deg, #fbcfe8 0%, #be185d 50%, #fbcfe8 100%);
+    border: 1px solid #fce7f3;
+    color: #4a0a1a;
+  }
+  .used-special-item.reveal-card {
+    background: linear-gradient(135deg, #a7f3d0 0%, #059669 50%, #a7f3d0 100%);
+    border: 1px solid #d1fae5;
+    color: #052e1a;
+  }
+  .used-special-item.dud-card {
+    background: linear-gradient(135deg, #a8a29e 0%, #78716c 50%, #a8a29e 100%);
+    border: 1px solid #d6d3d1;
+    color: #292524;
+    opacity: 0.8;
+  }
+  .used-special-item.bluff-card {
+    background: linear-gradient(135deg, #fef3c7 0%, #eab308 50%, #fef3c7 100%);
+    border: 1px solid #fffbeb;
+    color: #451a03;
+  }
+  .used-special-item.scrap-card {
+    background: linear-gradient(135deg, #e7e5e4 0%, #57534e 50%, #e7e5e4 100%);
+    border: 1px solid #f5f5f4;
+    color: #f5f5f4;
+  }
+  /* CANCELで無効化された使用済みカードの演出 */
+  .used-special-item.cancelled {
+    opacity: 0.5;
+    position: relative;
+  }
+  .used-special-item.cancelled::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-image: linear-gradient(135deg, transparent 45%, #be185d 48%, #be185d 52%, transparent 55%);
+    pointer-events: none;
+  }
+  .used-special-item.cancelled::before {
+    content: "✕";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: #be185d;
+    font-size: 20px;
+    font-weight: 700;
+    text-shadow: 0 0 3px rgba(0, 0, 0, 0.5);
+    z-index: 1;
+  }
+  .coin-display {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    margin-top: 8px;
+    padding-top: 4px;
+  }
+  .coin-icon {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #fde047 0%, #facc15 50%, #eab308 100%);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    display: inline-block;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+  .coin-icon.lost {
+    opacity: 0.15;
+    background: #444;
+    box-shadow: none;
+  }
+  /* ベット中のコイン：前に浮き出て光って見える */
+  .coin-icon.bet {
+    transform: translateY(-4px) scale(1.15);
+    box-shadow:
+      0 4px 8px rgba(0, 0, 0, 0.5),
+      0 0 8px rgba(253, 224, 71, 0.8),
+      0 0 16px rgba(253, 224, 71, 0.4);
+    background: linear-gradient(135deg, #fef08a 0%, #fde047 50%, #facc15 100%);
+    position: relative;
+    z-index: 2;
+    animation: coinBetPulse 2s ease-in-out infinite;
+  }
+  @keyframes coinBetPulse {
+    0%, 100% {
+      box-shadow:
+        0 4px 8px rgba(0, 0, 0, 0.5),
+        0 0 8px rgba(253, 224, 71, 0.8),
+        0 0 16px rgba(253, 224, 71, 0.4);
+    }
+    50% {
+      box-shadow:
+        0 5px 10px rgba(0, 0, 0, 0.5),
+        0 0 12px rgba(253, 224, 71, 1),
+        0 0 24px rgba(253, 224, 71, 0.6);
+    }
+  }
+  .coin-icon.betting {
+    animation: coinBet 0.6s ease-out;
+  }
+  @keyframes coinBet {
+    0% { transform: translateY(0) scale(1); }
+    50% { transform: translateY(-8px) scale(1.1); }
+    100% { transform: translateY(0) scale(1); }
+  }
+  .coin-count {
+    font-size: 13px;
+    color: #fde047;
+    font-weight: 500;
+    margin-left: 6px;
+  }
+
+  /* ラウンド情報バナー */
+  .round-banner {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 8px;
+    background: rgba(0, 0, 0, 0.3);
+    border-radius: 6px;
+    margin-bottom: 6px;
+    font-size: 12px;
+    flex-wrap: wrap;
+  }
+  .round-banner .label {
+    color: #8aa898;
+  }
+  .round-banner .value {
+    color: #fde047;
+    font-weight: 500;
+  }
+  /* 永続ベット加算バッジ（RAISEカードと同じ琥珀色） */
+  .permanent-bet-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: linear-gradient(135deg, #fef3c7 0%, #d97706 50%, #fef3c7 100%);
+    color: #1c1003;
+    padding: 2px 10px;
+    border-radius: 12px;
+    border: 1px solid #fbbf24;
+    font-weight: 600;
+    font-size: 11px;
+    box-shadow: 0 0 6px rgba(217, 119, 6, 0.6);
+  }
+  .permanent-bet-badge .value {
+    color: #1c1003;
+    font-size: 12px;
+  }
+
+  /* 最終結果オーバーレイ */
+  .final-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0, 0, 0, 0.85);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 20px;
+    z-index: 30;
+    padding: 20px;
+  }
+  .final-overlay.show {
+    display: flex;
+  }
+  .final-title {
+    font-size: 40px;
+    font-weight: 500;
+  }
+  .final-title.win {
+    color: #4ade80;
+  }
+  .final-title.lose {
+    color: #f87171;
+  }
+  .final-sub {
+    font-size: 16px;
+    color: #c8e0d0;
+  }
+  .coin-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0, 0, 0, 0.75);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+    z-index: 20;
+  }
+  .coin-overlay.show {
+    display: flex;
+  }
+  .coin {
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #fde047 0%, #facc15 50%, #eab308 100%);
+    box-shadow: 0 8px 20px rgba(234, 179, 8, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    font-weight: 700;
+    color: #78350f;
+  }
+  .coin.spinning {
+    animation: coinSpin 1.2s ease-out;
+  }
+  @keyframes coinSpin {
+    0% { transform: rotateY(0) scale(0.5); opacity: 0; }
+    30% { opacity: 1; }
+    50% { transform: rotateY(900deg) scale(1.1); }
+    100% { transform: rotateY(1800deg) scale(1); }
+  }
+  .coin-result {
+    color: #fde047;
+    font-size: 20px;
+    font-weight: 500;
+  }
+</style>
+</head>
+<body>
+
+<div class="table">
+
+  <div class="section" id="cpuSection">
+    <div class="section-header">
+      <div class="section-title">
+        相手
+        <span class="turn-badge">TURN</span>
+        <span class="status-badge" id="cpuStatus"></span>
+        <span class="specials-badge" id="cpuSpecialsBadge" style="display: none;">⚜×3</span>
+      </div>
+      <div class="score" id="cpuScore">–</div>
+    </div>
+    <div class="coin-row">
+      <div class="coin-display" id="cpuCoins"></div>
+    </div>
+    <div class="hand" id="cpuHand"></div>
+  </div>
+
+  <div class="round-banner">
+    <div><span class="label">ラウンド</span> <span class="value" id="roundNum">1</span></div>
+    <div><span class="label">あなたの被ダメ</span> <span class="value" id="playerBetDisplay">1</span></div>
+    <div><span class="label">相手の被ダメ</span> <span class="value" id="cpuBetDisplay">1</span></div>
+    <div><span class="label">ゴール</span> <span class="value" id="goalValue">21</span></div>
+    <div id="permanentBetBadge" class="permanent-bet-badge" style="display:none;">永続<span class="value" id="permanentBetValue">+0</span></div>
+  </div>
+
+  <div class="deck-stack-wrapper">
+    <div class="deck-stack" id="deckStack"></div>
+    <div class="deck-info-text">
+      <span class="deck-count-num"><span id="deckCountDisplay">13</span>/13</span>
+      <span class="deck-count-label">山札残り</span>
+    </div>
+    <div class="used-specials" id="usedSpecials"></div>
+  </div>
+
+  <div class="reveal-zone" id="revealZone"></div>
+
+  <div class="message" id="message">ゲームを開始します…</div>
+
+  <div class="section" id="playerSection">
+    <div class="section-header">
+      <div class="section-title">
+        あなた
+        <span class="turn-badge">TURN</span>
+        <span class="status-badge" id="playerStatus"></span>
+      </div>
+      <div class="score" id="playerScore">–</div>
+    </div>
+    <div class="coin-row">
+      <div class="coin-display" id="playerCoins"></div>
+    </div>
+    <div class="hand" id="playerHand"></div>
+    <div class="special-cards-area">
+      <div class="special-cards-title">
+        <span>特殊カード（クリックで使用）</span>
+        <button class="card-list-btn" id="openCardList" type="button">カード一覧</button>
+      </div>
+      <div class="special-cards-list" id="playerSpecialCards"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="primary" id="hitBtn">ヒット（引く）</button>
+    <button class="primary" id="standBtn">スタンド（止める）</button>
+    <button id="dealBtn">次のラウンド</button>
+  </div>
+
+  <div class="stats">
+    <div class="stat-item"><span class="stat-label">勝:</span><span class="stat-value" id="winCount">0</span></div>
+    <div class="stat-item"><span class="stat-label">負:</span><span class="stat-value" id="loseCount">0</span></div>
+    <div class="stat-item"><span class="stat-label">分:</span><span class="stat-value" id="pushCount">0</span></div>
+  </div>
+
+</div>
+
+<div class="coin-overlay" id="coinOverlay">
+  <div class="coin" id="coin">?</div>
+  <div class="coin-result" id="coinResult"></div>
+</div>
+
+<div class="final-overlay" id="finalOverlay">
+  <div class="final-title" id="finalTitle">勝利！</div>
+  <div class="final-sub" id="finalSub">相手のライフを0にしました</div>
+  <button class="primary" id="restartBtn">最初からやり直す</button>
+</div>
+
+<div class="card-list-overlay" id="cardListOverlay">
+  <div class="card-list-dialog">
+    <div class="card-list-header">
+      <div class="card-list-title">特殊カード一覧（全18種）</div>
+      <button class="card-list-close" id="closeCardList" type="button">✕</button>
+    </div>
+    <div class="card-list-body" id="cardListBody"></div>
+  </div>
+</div>
+
+<script>
+  const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+
+  let state = {
+    deck: [],          // 山札（残っているカード）
+    usedCards: [],     // 既に使われたカード
+    playerHand: [],
+    cpuHand: [],
+    playerStand: false,
+    cpuStand: false,
+    playerBust: false,
+    cpuBust: false,
+    currentTurn: null, // "player" | "cpu"
+    phase: "idle",     // idle | playing | finished
+    stats: { win: 0, lose: 0, push: 0, doubleBust: 0 },
+    // コイン・ラウンド管理
+    playerCoins: 5,
+    cpuCoins: 5,
+    roundNum: 1,
+    playerBet: 1,       // プレイヤーのこのラウンドのベット額
+    cpuBet: 1,          // CPUのこのラウンドのベット額
+    gameOver: false,   // ゲーム全体の終了フラグ
+    // 特殊カード（ドロー系 + ゴール変更系を混在）
+    playerSpecials: [],
+    cpuSpecials: [],
+    // 現在のゴール値（デフォルト21、ゴール変更カードで24/27/30に変わる）
+    goal: 21,
+    // ゴール撤廃モード（NO GOALカードで発動、バーストなしのスコア勝負）
+    noGoalMode: false,
+    // 永続的なベット加算量（RAISEカードで増える、毎ラウンド初期ベットに加算される）
+    permanentBet: 0,
+    // REVEAL発動中か（プレイヤーが相手の手札を見れる / CPUがプレイヤーの手札を見れる）
+    playerCanSeeCpuHand: false,  // プレイヤーがREVEAL使用 → CPU手札が見える
+    cpuCanSeePlayerHand: false,  // CPUがREVEAL使用 → プレイヤーの手札は常時見えてるので演出のみ
+    // ゲーム開始直後の初回配布を管理するフラグ
+    gameStarted: false,
+    // 次のラウンドの先攻。初回はコイントスで決定、以降は交互
+    firstPlayerNextRound: null,
+    // このラウンドで使用された特殊カードの履歴（表示用）
+    usedSpecialsThisRound: []
+  };
+
+  const INITIAL_COINS = 5;
+  const INITIAL_SPECIALS = 3;  // ゲーム開始時に配られる特殊カード枚数
+  const DEFAULT_GOAL = 21;
+
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+  function cardValue(rank) {
+    if (rank === "A") return 11;
+    if (["J", "Q", "K"].includes(rank)) return 10;
+    return parseInt(rank);
+  }
+
+  // Aを柔軟に計算して最適スコアを返す（現在のゴール値に連動、noGoalModeでは11固定）
+  function calcScore(hand) {
+    let total = 0;
+    let aces = 0;
+    hand.forEach(card => {
+      total += cardValue(card.rank);
+      if (card.rank === "A") aces++;
+    });
+    // noGoalModeではAを常に11として扱う（スコア最大化を狙う）
+    if (state.noGoalMode) return total;
+    // 通常：ゴール値を超えている間、Aを11→1に調整
+    while (total > state.goal && aces > 0) {
+      total -= 10;
+      aces--;
+    }
+    return total;
+  }
+
+  function isBust(hand) {
+    if (state.noGoalMode) return false;
+    return calcScore(hand) > state.goal;
+  }
+
+  // 13枚の山札を作る
+  function createDeck() {
+    const deck = RANKS.map(rank => ({ rank }));
+    // シャッフル
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    return deck;
+  }
+
+  function createCardEl(card, dealing = false, faceDown = false) {
+    const el = document.createElement("div");
+    el.className = "card-game" + (dealing ? " dealing" : "") + (faceDown ? " face-down" : "");
+    el.dataset.rank = card.rank;
+    if (!faceDown) {
+      el.innerHTML = `
+        <div class="card-top">
+          <div class="card-rank">${card.rank}</div>
+        </div>
+        <div class="card-center">${card.rank}</div>
+        <div class="card-bottom">
+          <div class="card-rank">${card.rank}</div>
+        </div>
+      `;
+    }
+    return el;
+  }
+
+  // カードを表向きに変える（めくる演出）
+  function revealCard(el, card) {
+    el.classList.remove("face-down");
+    el.classList.add("flipping");
+    el.innerHTML = `
+      <div class="card-top">
+        <div class="card-rank">${card.rank}</div>
+      </div>
+      <div class="card-center">${card.rank}</div>
+      <div class="card-bottom">
+        <div class="card-rank">${card.rank}</div>
+      </div>
+    `;
+  }
+
+  async function revealCpuHand() {
+    const container = document.getElementById("cpuHand");
+    const cardEls = container.querySelectorAll(".card-game.face-down");
+    for (let i = 0; i < cardEls.length; i++) {
+      const el = cardEls[i];
+      // 対応するカードデータを取得（手札の中で何枚目のfaceDownか）
+      const idx = Array.from(container.children).indexOf(el);
+      const card = state.cpuHand[idx];
+      revealCard(el, card);
+      await wait(200);
+    }
+  }
+
+  // REVEAL発動時：CPU手札を全部表にめくる演出
+  async function revealCpuHandByReveal() {
+    state.playerCanSeeCpuHand = true;
+    const container = document.getElementById("cpuHand");
+    const cardEls = container.querySelectorAll(".card-game.face-down");
+    for (let i = 0; i < cardEls.length; i++) {
+      const el = cardEls[i];
+      const idx = Array.from(container.children).indexOf(el);
+      const card = state.cpuHand[idx];
+      revealCard(el, card);
+      await wait(150);
+    }
+  }
+
+  async function dealCardTo(who, forceFaceDown = null) {
+    if (state.deck.length === 0) return null;
+    const card = state.deck.pop();
+    state.usedCards.push(card);
+    const hand = who === "player" ? state.playerHand : state.cpuHand;
+    const containerId = who === "player" ? "playerHand" : "cpuHand";
+    hand.push(card);
+
+    // 伏せるかどうか判定
+    // プレイヤー側は常に表
+    // CPU側は初期配布の1枚目（ホールカード）だけ伏せる、それ以外は全て表
+    // ただしREVEAL発動中は全て表にする
+    let faceDown = false;
+    if (who === "cpu") {
+      if (forceFaceDown !== null) {
+        faceDown = forceFaceDown;
+      } else if (state.playerCanSeeCpuHand) {
+        // REVEAL発動中は表
+        faceDown = false;
+      } else {
+        // 初期配布の1枚目（hand.length === 1）だけ伏せる、他は表
+        faceDown = hand.length === 1;
+      }
+    }
+
+    const el = createCardEl(card, true, faceDown);
+    document.getElementById(containerId).appendChild(el);
+    await wait(400);
+    updateUI();
+    return card;
+  }
+
+  function updateUI() {
+    const playerScore = calcScore(state.playerHand);
+    const cpuScore = calcScore(state.cpuHand);
+
+    document.getElementById("playerScore").textContent =
+      state.playerHand.length === 0 ? "–" : playerScore;
+    document.getElementById("playerScore").className = "score" +
+      (playerScore > state.goal ? " bust" : playerScore === state.goal ? " twentyone" : "");
+
+    // CPUのスコアはラウンド終了時のみ表示（スタンド/バースト中でも伏せたまま）
+    // ただしプレイヤーがREVEAL使用中はスコアも公開
+    const cpuScoreEl = document.getElementById("cpuScore");
+    const cpuRevealed = state.phase === "finished" || state.playerCanSeeCpuHand;
+    if (state.cpuHand.length === 0) {
+      cpuScoreEl.textContent = "–";
+      cpuScoreEl.className = "score";
+    } else if (cpuRevealed) {
+      cpuScoreEl.textContent = cpuScore;
+      cpuScoreEl.className = "score" +
+        (cpuScore > state.goal && !state.noGoalMode ? " bust" : cpuScore === state.goal ? " twentyone" : "");
+    } else {
+      // 1枚目（ホールカード）が隠れていて、2枚目以降は見える
+      // 見えているカードの合計値を「?+N」形式で表示
+      let visibleSum = 0;
+      for (let i = 1; i < state.cpuHand.length; i++) {
+        visibleSum += cardValue(state.cpuHand[i].rank);
+      }
+      // 見えているカードが0枚（手札が1枚だけ）の場合は「?」だけ、それ以外は「?+N」
+      if (state.cpuHand.length <= 1) {
+        cpuScoreEl.textContent = "?";
+      } else {
+        cpuScoreEl.textContent = `?+${visibleSum}`;
+      }
+      cpuScoreEl.className = "score";
+    }
+
+    // ゴール表示
+    const goalEl = document.getElementById("goalValue");
+    if (state.noGoalMode) {
+      goalEl.textContent = "なし";
+      goalEl.style.color = "#e4e4e7";
+    } else {
+      goalEl.textContent = state.goal;
+      goalEl.style.color = "";
+    }
+
+    // 永続ベット加算バッジの表示
+    const permBadge = document.getElementById("permanentBetBadge");
+    const permValue = document.getElementById("permanentBetValue");
+    if (permBadge && permValue) {
+      if (state.permanentBet > 0) {
+        permBadge.style.display = "inline-flex";
+        permValue.textContent = `+${state.permanentBet}`;
+      } else {
+        permBadge.style.display = "none";
+      }
+    }
+
+    // バースト / スタンド状態表示
+    const playerStatusEl = document.getElementById("playerStatus");
+    playerStatusEl.className = "status-badge";
+    if (state.playerBust) {
+      playerStatusEl.textContent = "BUST";
+      playerStatusEl.classList.add("bust");
+    } else if (state.playerStand) {
+      playerStatusEl.textContent = "STAND";
+      playerStatusEl.classList.add("stand");
+    } else {
+      playerStatusEl.textContent = "";
+    }
+
+    const cpuStatusEl = document.getElementById("cpuStatus");
+    cpuStatusEl.className = "status-badge";
+    // BUSTは非公開情報なので表示しない。STANDは相手がスタンドしたことを知る必要があるので表示する
+    // ただしラウンド終了時はバースト結果を表示する
+    if (state.phase === "finished" && state.cpuBust) {
+      cpuStatusEl.textContent = "BUST";
+      cpuStatusEl.classList.add("bust");
+    } else if (state.cpuStand) {
+      cpuStatusEl.textContent = "STAND";
+      cpuStatusEl.classList.add("stand");
+    } else {
+      cpuStatusEl.textContent = "";
+    }
+
+    // ターン強調
+    document.getElementById("playerSection").classList.toggle(
+      "active-turn", state.phase === "playing" && state.currentTurn === "player" && !state.playerStand && !state.playerBust
+    );
+    document.getElementById("cpuSection").classList.toggle(
+      "active-turn", state.phase === "playing" && state.currentTurn === "cpu" && !state.cpuStand && !state.cpuBust
+    );
+
+    // 山札の可視化
+    updateDeckView();
+
+    // コイン表示
+    updateCoins();
+
+    // 特殊カード表示
+    updateSpecialCards();
+    // 使用済み特殊カードの表示
+    updateUsedSpecials();
+
+    // ボタン制御
+    const canAct = state.phase === "playing" && state.currentTurn === "player";
+    document.getElementById("hitBtn").disabled = !canAct;
+    document.getElementById("standBtn").disabled = !canAct;
+    document.getElementById("dealBtn").disabled = state.phase !== "finished";
+  }
+
+  function updateDeckView() {
+    const stack = document.getElementById("deckStack");
+    const countEl = document.getElementById("deckCountDisplay");
+    const remaining = state.deck.length;
+    countEl.textContent = remaining;
+
+    // 束の厚みを表現。残り枚数に応じて少しずつオフセットしたカードを重ねる
+    // 最大5枚程度を重ねて「厚み」を出す（枚数が多いほど厚く見える）
+    stack.innerHTML = "";
+    stack.classList.toggle("empty", remaining === 0);
+    if (remaining === 0) return;
+
+    // 何層に分けて表現するか: 残り枚数に応じて1〜5層
+    const layers = Math.min(5, Math.max(1, Math.ceil(remaining / 3)));
+    for (let i = 0; i < layers; i++) {
+      const card = document.createElement("div");
+      card.className = "deck-stack-card";
+      // 各層をずらして奥行きを出す
+      card.style.transform = `translate(${-i * 1.5}px, ${-i * 1.5}px)`;
+      card.style.zIndex = i;
+      stack.appendChild(card);
+    }
+  }
+
+  function updateStats() {
+    document.getElementById("winCount").textContent = state.stats.win;
+    document.getElementById("loseCount").textContent = state.stats.lose;
+    document.getElementById("pushCount").textContent = state.stats.push;
+    const dbc = document.getElementById("doubleBustCount");
+    if (dbc) dbc.textContent = state.stats.doubleBust;
+  }
+
+  // コイン表示を更新
+  function updateCoins() {
+    renderCoins("playerCoins", state.playerCoins, state.playerBet);
+    renderCoins("cpuCoins", state.cpuCoins, state.cpuBet);
+    document.getElementById("roundNum").textContent = state.roundNum;
+    document.getElementById("playerBetDisplay").textContent = state.playerBet;
+    document.getElementById("cpuBetDisplay").textContent = state.cpuBet;
+  }
+
+  function renderCoins(containerId, coinCount, betCount = 0) {
+    const container = document.getElementById(containerId);
+    container.innerHTML = "";
+    // 表示すべき枚数：少なくとも初期値(5)、それ以上持っているならその数
+    const totalSlots = Math.max(INITIAL_COINS, coinCount);
+    // ベット枚数は所持枚数を超えないように
+    const bet = Math.min(betCount, coinCount);
+    for (let i = 0; i < totalSlots; i++) {
+      const el = document.createElement("span");
+      let cls = "coin-icon";
+      if (i >= coinCount) {
+        cls += " lost";
+      } else if (i < bet) {
+        // ベット中のコインは前に出す
+        cls += " bet";
+      }
+      el.className = cls;
+      container.appendChild(el);
+    }
+    const count = document.createElement("span");
+    count.className = "coin-count";
+    count.textContent = `ライフ ${coinCount}/${INITIAL_COINS}`;
+    container.appendChild(count);
+  }
+
+  // BIG SHOWの派手演出（効果は何もない、ハッタリ用）
+  function showBigShowEffect() {
+    const zone = document.getElementById("revealZone");
+    // 放射エフェクト
+    const rays = document.createElement("div");
+    rays.className = "big-show-rays";
+    zone.appendChild(rays);
+    // メインテキスト
+    const overlay = document.createElement("div");
+    overlay.className = "big-show-overlay";
+    overlay.innerHTML = `
+      <div class="big-show-text">BIG SHOW!</div>
+      <div class="big-show-sub">※何も起きませんでした</div>
+    `;
+    zone.appendChild(overlay);
+    setTimeout(() => {
+      rays.remove();
+      overlay.remove();
+    }, 2500);
+  }
+
+  // BIG SHOWで見せかけメッセージを出す
+  function bigShowFakeMessages() {
+    // ランダムに「それっぽいけど何も起きてないメッセージ」を返す
+    const fakes = [
+      "強力な効果発動…！",
+      "場が変わった…気がする",
+      "何かが起きた…はず",
+      "（効果不明）",
+      "会心の一撃…！",
+      "奥義・BIG SHOW！",
+    ];
+    return fakes[Math.floor(Math.random() * fakes.length)];
+  }
+
+  // 使用された特殊カードを画面中央に大きく表示する演出
+  function revealSpecialCard(sc) {
+    const zone = document.getElementById("revealZone");
+    const disp = specialCardDisplay(sc);
+    const el = document.createElement("div");
+    el.className = "revealed-special special-card" + (disp.cls ? " " + disp.cls : "");
+    el.innerHTML = `
+      <div class="sc-label">${disp.label}</div>
+      <div class="sc-value">${disp.value}</div>
+      <div class="sc-sub">${disp.sub}</div>
+    `;
+    zone.appendChild(el);
+    // アニメーション終了後に削除
+    setTimeout(() => el.remove(), 1900);
+  }
+
+  // BURNで戻されたカードを画面中央に一瞬表示する演出
+  function revealBurnedCard(card) {
+    const zone = document.getElementById("revealZone");
+    const el = document.createElement("div");
+    el.className = "revealed-special card-game";
+    el.style.background = "linear-gradient(145deg, #fffdf7 0%, #f5f2e8 100%)";
+    el.style.color = "#1a1a1a";
+    el.dataset.rank = card.rank;
+    el.innerHTML = `
+      <div class="card-top">
+        <div class="card-rank">${card.rank}</div>
+      </div>
+      <div class="card-center">${card.rank}</div>
+      <div class="card-bottom">
+        <div class="card-rank">${card.rank}</div>
+      </div>
+    `;
+    zone.appendChild(el);
+    setTimeout(() => el.remove(), 1900);
+  }
+
+  // 指定した手札のDOMをstateに基づいて再構築する
+  // SWAPのように手札の内容だけ書き換わった時に呼ぶ
+  // whoが"cpu"の場合、1枚目（ホールカード）は伏せる（REVEAL中なら表）
+  function rebuildHandDOM(who) {
+    const containerId = who === "player" ? "playerHand" : "cpuHand";
+    const container = document.getElementById(containerId);
+    container.innerHTML = "";
+    const hand = who === "player" ? state.playerHand : state.cpuHand;
+    hand.forEach((card, idx) => {
+      let faceDown = false;
+      if (who === "cpu" && !state.playerCanSeeCpuHand) {
+        // 1枚目（ホールカード）だけ伏せる
+        faceDown = (idx === 0);
+      }
+      const el = createCardEl(card, false, faceDown);
+      container.appendChild(el);
+    });
+  }
+
+  // 特殊カードを生成
+  // 種類：
+  //   - draw: 1〜9の数字を引くカード
+  //   - goal: ゴールを24/27/30に変更するカード
+  //   - coin: チップ+1（自分のコインを増やす）
+  //   - betUp: 相手のベット+1
+  //   - betDown: 自分のベット-1
+  //   - burn: 相手の最後の手札を山札に戻す（ランクは公開）
+  //   - double: 両者のベットを2倍
+  //   - noGoal: ゴール撤廃、バースト概念なしのスコア勝負
+  function generateSpecialCard() {
+    // 重み付きランダム（出現率は後で調整予定、ひとまず新カードにも枠を割り当てる）
+    const r = Math.random();
+    if (r < 0.18)       { const num = Math.floor(Math.random() * 9) + 1; return { type: "draw", value: num }; }
+    else if (r < 0.22)  { return { type: "draw", value: 0 }; }
+    else if (r < 0.30)  { const goalValues = [24, 27, 30]; return { type: "goal", value: goalValues[Math.floor(Math.random() * goalValues.length)] }; }
+    else if (r < 0.33)  { return { type: "goal", value: 18 }; }
+    else if (r < 0.40)  { return { type: "coin" }; }        // HEAL
+    else if (r < 0.47)  { return { type: "betUp" }; }
+    else if (r < 0.51)  { return { type: "betUp2" }; }
+    else if (r < 0.57)  { return { type: "shield" }; }
+    else if (r < 0.61)  { return { type: "shield2" }; }
+    else if (r < 0.65)  { return { type: "raise" }; }       // RAISE（永続ベット+1）
+    else if (r < 0.70)  { return { type: "swap" }; }        // SWAP（両者の最後の1枚を交換）
+    else if (r < 0.76)  { return { type: "burn" }; }
+    else if (r < 0.77)  { return { type: "double" }; }
+    else if (r < 0.80)  { return { type: "noGoal" }; }
+    else if (r < 0.85)  { return { type: "cancel" }; }
+    else if (r < 0.89)  { return { type: "reveal" }; }
+    else if (r < 0.94)  { return { type: "bluff" }; }
+    else                { return { type: "scrap" }; }
+  }
+
+  // 特殊カードの表示情報を返す
+  function specialCardDisplay(sc) {
+    switch (sc.type) {
+      case "draw":
+        if (sc.value === 0) return { label: "DRAW", value: "0", sub: "（不発）", cls: "dud-card" };
+        return { label: "DRAW", value: sc.value, sub: "を引く", cls: "" };
+      case "goal":    return { label: "GOAL",   value: sc.value, sub: "に変更",   cls: sc.value === 18 ? "dud-card" : "goal-card" };
+      case "coin":    return { label: "HEAL",   value: "+1",     sub: "ライフ",   cls: "coin-card" };
+      case "betUp":   return { label: "BET+",   value: "+1",     sub: "相手",     cls: "betup-card" };
+      case "betUp2":  return { label: "BET++",  value: "+2",     sub: "相手",     cls: "betup2-card" };
+      case "shield":  return { label: "SHIELD", value: "-1",     sub: "ベット",   cls: "shield-card" };
+      case "shield2": return { label: "SHIELD", value: "-2",     sub: "ベット",   cls: "shield2-card" };
+      case "raise":   return { label: "RAISE",  value: "+1",     sub: "永続",     cls: "raise-card" };
+      case "swap":    return { label: "SWAP",   value: "⇄",      sub: "最後の1枚", cls: "swap-card" };
+      case "burn":    return { label: "BURN",   value: "×",      sub: "最後の1枚", cls: "burn-card" };
+      case "double":  return { label: "BET",    value: "×2",     sub: "両者",     cls: "double-card" };
+      case "noGoal":  return { label: "NO",     value: "GOAL",   sub: "スコア勝負", cls: "nogoal-card" };
+      case "cancel":  return { label: "CANCEL", value: "✕",      sub: "直前の効果", cls: "cancel-card" };
+      case "reveal":  return { label: "REVEAL", value: "👁",     sub: "相手の手札", cls: "reveal-card" };
+      case "bluff":   return { label: "BIG",    value: "SHOW",   sub: "…？",       cls: "bluff-card" };
+      case "scrap":   return { label: "SCRAP",  value: "1→3",    sub: "捨てて引く", cls: "scrap-card" };
+    }
+    return { label: "?", value: "?", sub: "", cls: "" };
+  }
+
+  // 特殊カード表示を更新
+  function updateSpecialCards() {
+    renderPlayerSpecialCards();
+    renderCpuSpecialCards();
+  }
+
+  function renderPlayerSpecialCards() {
+    const container = document.getElementById("playerSpecialCards");
+    container.innerHTML = "";
+    const inScrap = isInScrapMode();
+    const canUse = state.phase === "playing" && state.currentTurn === "player" && !state.gameOver;
+
+    if (state.playerSpecials.length === 0) {
+      const empty = document.createElement("div");
+      empty.style.fontSize = "11px";
+      empty.style.color = "#6a8878";
+      empty.style.alignSelf = "center";
+      empty.textContent = "（なし）";
+      container.appendChild(empty);
+      return;
+    }
+
+    state.playerSpecials.forEach((sc, idx) => {
+      const disp = specialCardDisplay(sc);
+      const el = document.createElement("div");
+      el.className = "special-card" + (disp.cls ? " " + disp.cls : "");
+      if (inScrap) {
+        el.classList.add("scrap-target");
+      } else if (!canUse) {
+        el.classList.add("disabled");
+      }
+      el.innerHTML = `
+        <div class="sc-label">${disp.label}</div>
+        <div class="sc-value">${disp.value}</div>
+        <div class="sc-sub">${disp.sub}</div>
+      `;
+      if (inScrap) {
+        // SCRAP選択モード: クリックで捨てるカードを決定
+        el.addEventListener("click", () => {
+          const resolver = scrapChoiceResolver;
+          scrapChoiceResolver = null;
+          resolver(idx);
+        });
+      } else {
+        el.addEventListener("click", () => usePlayerSpecialCard(idx));
+      }
+      container.appendChild(el);
+    });
+  }
+
+  function renderCpuSpecialCards() {
+    // 相手の特殊カードは裏向きの実カードを並べず、バッジで枚数のみ表示する
+    const badge = document.getElementById("cpuSpecialsBadge");
+    if (!badge) return;
+    const count = state.cpuSpecials.length;
+    if (count === 0) {
+      badge.style.display = "none";
+    } else {
+      badge.style.display = "inline-flex";
+      badge.textContent = `⚜×${count}`;
+    }
+  }
+
+  // 使用済み特殊カードを山札の横に表示
+  function updateUsedSpecials() {
+    const container = document.getElementById("usedSpecials");
+    container.innerHTML = "";
+    if (state.usedSpecialsThisRound.length === 0) return;
+
+    const label = document.createElement("div");
+    label.className = "used-specials-label";
+    label.textContent = "このラウンドで使用";
+    container.appendChild(label);
+
+    state.usedSpecialsThisRound.forEach(entry => {
+      const disp = specialCardDisplay(entry.card);
+      const el = document.createElement("div");
+      const ownerClass = entry.owner === "player" ? "owned-player" : "owned-cpu";
+      el.className = "used-special-item " + (disp.cls || "silver-card") + " " + ownerClass;
+      if (entry.cancelled) el.classList.add("cancelled");
+      el.innerHTML = `
+        <div class="usi-label">${disp.label}</div>
+        <div class="usi-value">${disp.value}</div>
+      `;
+      container.appendChild(el);
+    });
+  }
+
+  // 使用済みリストに追加するヘルパー
+  function recordUsedSpecial(owner, card) {
+    state.usedSpecialsThisRound.push({ owner, card });
+  }
+
+  // 持続効果のカードかどうか（CANCELで取り消せるか）
+  function isPersistentEffect(sc) {
+    return ["coin", "betUp", "betUp2", "shield", "shield2", "raise", "goal", "double", "noGoal", "reveal"].includes(sc.type);
+  }
+
+  // 指定したownerが最後に使用した特殊カード（取り消し済みを除く）を探す
+  // 戻り値：usedSpecialsThisRoundのエントリー（{owner, card, cancelled?}）または null
+  function findLastUsedSpecialBy(owner) {
+    for (let i = state.usedSpecialsThisRound.length - 1; i >= 0; i--) {
+      const entry = state.usedSpecialsThisRound[i];
+      // CANCEL自身や既に取り消されたものはスキップ
+      if (entry.owner === owner && entry.card.type !== "cancel" && !entry.cancelled) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  // 指定した特殊カードの効果を巻き戻す
+  // 発動者（owner）と対象カード（sc）を渡す
+  function revertSpecialCardEffect(owner, sc) {
+    switch (sc.type) {
+      case "coin":
+        // HEALを巻き戻す：ライフを-1（0未満にはしない）
+        if (owner === "player") {
+          state.playerCoins = Math.max(0, state.playerCoins - 1);
+        } else {
+          state.cpuCoins = Math.max(0, state.cpuCoins - 1);
+        }
+        break;
+      case "betUp":
+        // 相手のベットを+1してた → -1で戻す
+        if (owner === "player") state.cpuBet    = Math.max(0, state.cpuBet - 1);
+        else                    state.playerBet = Math.max(0, state.playerBet - 1);
+        break;
+      case "betUp2":
+        // 相手のベットを+2してた → -2で戻す
+        if (owner === "player") state.cpuBet    = Math.max(0, state.cpuBet - 2);
+        else                    state.playerBet = Math.max(0, state.playerBet - 2);
+        break;
+      case "betDown":
+        // （旧）自分のベットを-1してた → +1で戻す（コイン残量を超えない）
+        if (owner === "player") state.playerBet = Math.min(state.playerCoins, state.playerBet + 1);
+        else                    state.cpuBet    = Math.min(state.cpuCoins, state.cpuBet + 1);
+        break;
+      case "shield":
+        // 自分のベットを-1してた → +1で戻す（コイン残量を超えない）
+        if (owner === "player") state.playerBet = Math.min(state.playerCoins, state.playerBet + 1);
+        else                    state.cpuBet    = Math.min(state.cpuCoins, state.cpuBet + 1);
+        break;
+      case "shield2":
+        // 自分のベットを-2してた → +2で戻す（コイン残量を超えない）
+        if (owner === "player") state.playerBet = Math.min(state.playerCoins, state.playerBet + 2);
+        else                    state.cpuBet    = Math.min(state.cpuCoins, state.cpuBet + 2);
+        break;
+      case "raise":
+        // 永続ベット加算を-1、現ラウンドのベットも両者-1
+        state.permanentBet = Math.max(0, state.permanentBet - 1);
+        state.playerBet = Math.max(0, state.playerBet - 1);
+        state.cpuBet = Math.max(0, state.cpuBet - 1);
+        break;
+      case "goal":
+        // ゴールを21に戻す
+        state.goal = DEFAULT_GOAL;
+        // バースト状態を再計算
+        state.playerBust = isBust(state.playerHand);
+        state.cpuBust = isBust(state.cpuHand);
+        break;
+      case "double":
+        // 両者のベットを半分に戻す（整数計算の都合、切り捨て）
+        state.playerBet = Math.floor(state.playerBet / 2);
+        state.cpuBet = Math.floor(state.cpuBet / 2);
+        break;
+      case "noGoal":
+        // ゴール撤廃モードを解除
+        state.noGoalMode = false;
+        // バースト状態を再計算
+        state.playerBust = isBust(state.playerHand);
+        state.cpuBust = isBust(state.cpuHand);
+        break;
+      case "reveal":
+        // REVEALを取り消す
+        // 発動者がplayerだった場合：プレイヤーがCPUの手札を見ていた → 再び伏せる
+        if (owner === "player") {
+          state.playerCanSeeCpuHand = false;
+          hideRevealedCpuHand();
+        } else {
+          // CPUがREVEALしていた場合：フラグだけ戻す（プレイヤーの手札は常時見えている仕様なので）
+          state.cpuCanSeePlayerHand = false;
+        }
+        break;
+    }
+  }
+
+  // REVEAL取消時：CPUの1枚目（ホールカード）だけ再び伏せる、他は表のまま
+  function hideRevealedCpuHand() {
+    const container = document.getElementById("cpuHand");
+    const cardEls = container.children;
+    // 1枚目（index=0 のホールカード）だけ再び伏せる
+    if (cardEls.length > 0) {
+      const el = cardEls[0];
+      el.classList.add("face-down");
+      // 中身を消す（::beforeで♠が出るのでHTML内容をクリア）
+      el.innerHTML = "";
+    }
+  }
+
+  // 「値Xを引く」特殊カードの対象ランクを判定
+  // 1〜9の数字カードはそのままランク文字列、10/J/Q/Kは今回対象外
+  function specialValueToRank(value) {
+    // 1はエース扱い（Aカード）
+    if (value === 1) return "A";
+    return String(value);
+  }
+
+  // SCRAP使用中に次のカード選択を待つためのフラグと解決関数
+  let scrapChoiceResolver = null;
+
+  // プレイヤーのSCRAP選択を待つ
+  function waitForPlayerScrapChoice() {
+    return new Promise(resolve => {
+      scrapChoiceResolver = resolve;
+      // 特殊カード表示を「捨てるモード」として再描画
+      renderPlayerSpecialCards();
+    });
+  }
+
+  // SCRAP選択モード中かどうか
+  function isInScrapMode() {
+    return scrapChoiceResolver !== null;
+  }
+
+  // プレイヤーが特殊カードを使用
+  async function usePlayerSpecialCard(idx) {
+    if (state.phase !== "playing" || state.currentTurn !== "player") return;
+    if (idx < 0 || idx >= state.playerSpecials.length) return;
+
+    const sc = state.playerSpecials[idx];
+
+    // 使ったカードを手札から抜く前に見た目のアニメーション
+    const el = document.getElementById("playerSpecialCards").children[idx];
+    if (el) {
+      el.classList.add("using");
+      await wait(200);
+    }
+
+    // 使用カードを消費
+    state.playerSpecials.splice(idx, 1);
+
+    // 使用したカードを画面中央に大きく表示（プレイヤーにもカッコいい演出）
+    revealSpecialCard(sc);
+    // このラウンドの使用履歴に追加
+    recordUsedSpecial("player", sc);
+
+    // 特殊カードが使われると場の状況が変わるので、両者のスタンド状態をリセット
+    // （これにより相手も対応する機会が与えられる）
+    state.playerStand = false;
+    state.cpuStand = false;
+
+    if (sc.type === "goal") {
+      state.goal = sc.value;
+      setMessage(`ゴール変更！${sc.value}が新しい目標`);
+      const goalEl = document.getElementById("goalValue").parentElement;
+      goalEl.classList.add("changed");
+      setTimeout(() => goalEl.classList.remove("changed"), 800);
+      state.playerBust = isBust(state.playerHand);
+      state.cpuBust = isBust(state.cpuHand);
+      updateUI();
+      await wait(1200);
+    } else if (sc.type === "coin") {
+      // HEAL: ライフ+1回復（最大INITIAL_COINSまで＝初期ライフ上限）
+      const before = state.playerCoins;
+      state.playerCoins = Math.min(state.playerCoins + 1, INITIAL_COINS);
+      if (state.playerCoins > before) {
+        setMessage(`HEAL発動！ライフ+1回復（${state.playerCoins}/${INITIAL_COINS}）`);
+      } else {
+        setMessage(`HEAL — ライフ満タンのため回復なし`);
+      }
+      updateUI();
+      await wait(1200);
+    } else if (sc.type === "betUp") {
+      // 相手のベット額を+1（相手のコイン残量を超えない）
+      const newBet = Math.min(state.cpuBet + 1, state.cpuCoins);
+      if (newBet > state.cpuBet) {
+        state.cpuBet = newBet;
+        setMessage(`相手のベット+1！相手の被ダメージ${state.cpuBet}`);
+      } else {
+        setMessage(`相手のライフが足りず、ベットは上がらなかった`);
+      }
+      updateUI();
+      await wait(1200);
+    } else if (sc.type === "betUp2") {
+      // 相手のベット額を+2（相手のライフ残量を超えない）
+      const newBet = Math.min(state.cpuBet + 2, state.cpuCoins);
+      const diff = newBet - state.cpuBet;
+      if (diff > 0) {
+        state.cpuBet = newBet;
+        setMessage(`BET++！相手のベット+${diff}、相手の被ダメージ${state.cpuBet}`);
+      } else {
+        setMessage(`相手のライフが足りず、ベットは上がらなかった`);
+      }
+      updateUI();
+      await wait(1200);
+    } else if (sc.type === "shield") {
+      // 自分のベット額を-1（最低0まで）
+      const newBet = Math.max(state.playerBet - 1, 0);
+      const diff = state.playerBet - newBet;
+      state.playerBet = newBet;
+      if (diff > 0) {
+        setMessage(`SHIELD発動！ベット-1、あなたの被ダメージ${state.playerBet}`);
+      } else {
+        setMessage(`SHIELD — ベットは既に0のため不発`);
+      }
+      updateUI();
+      await wait(1200);
+    } else if (sc.type === "shield2") {
+      // 自分のベット額を-2（最低0まで）
+      const newBet = Math.max(state.playerBet - 2, 0);
+      const diff = state.playerBet - newBet;
+      state.playerBet = newBet;
+      if (diff > 0) {
+        setMessage(`SHIELD++発動！ベット-${diff}、あなたの被ダメージ${state.playerBet}`);
+      } else {
+        setMessage(`SHIELD++ — ベットは既に0のため不発`);
+      }
+      updateUI();
+      await wait(1200);
+    } else if (sc.type === "raise") {
+      // 永続ベット+1：場の基本ベットを恒久的に上げる。今のラウンドのベットにも即座に加算
+      state.permanentBet += 1;
+      state.playerBet = Math.min(state.playerBet + 1, state.playerCoins);
+      state.cpuBet = Math.min(state.cpuBet + 1, state.cpuCoins);
+      setMessage(`RAISE発動！以降の初期ベットが永続+1（現在 +${state.permanentBet}）`);
+      updateUI();
+      await wait(1400);
+    } else if (sc.type === "swap") {
+      // 両者の手札の最後の1枚を交換
+      if (state.playerHand.length === 0 || state.cpuHand.length === 0) {
+        setMessage(`SWAP — どちらかの手札が空で不発`);
+        updateUI();
+        await wait(1400);
+      } else {
+        const playerLast = state.playerHand[state.playerHand.length - 1];
+        const cpuLast = state.cpuHand[state.cpuHand.length - 1];
+        setMessage(`SWAP発動！「${playerLast.rank}」と「${cpuLast.rank}」を交換`);
+        // 交換中の中央公開演出（お互いのカードを並べて見せる）
+        revealBurnedCard(playerLast);
+        revealBurnedCard(cpuLast);
+        await wait(800);
+        // 実際の交換
+        state.playerHand[state.playerHand.length - 1] = cpuLast;
+        state.cpuHand[state.cpuHand.length - 1] = playerLast;
+        // DOMを描き直す（既存カード全部消して再生成）
+        rebuildHandDOM("player");
+        rebuildHandDOM("cpu");
+        // バースト判定を再計算（交換によって救済/バーストが変わる可能性）
+        state.playerBust = isBust(state.playerHand);
+        state.cpuBust = isBust(state.cpuHand);
+        updateUI();
+        await wait(1000);
+      }
+    } else if (sc.type === "burn") {
+      // 相手の最後の手札を山札に戻す
+      if (state.cpuHand.length === 0) {
+        setMessage(`BURN — 相手の手札がなく不発`);
+        updateUI();
+        await wait(1400);
+      } else {
+        const burnedCard = state.cpuHand.pop();
+        // 戻したカードを山札の末尾に追加（シャッフルしない、仕様上山札13枚は固定）
+        state.deck.push(burnedCard);
+        // usedCardsから該当の1枚を除外
+        const uIdx = state.usedCards.findIndex(c => c.rank === burnedCard.rank);
+        if (uIdx !== -1) state.usedCards.splice(uIdx, 1);
+        // DOMから最後のカード要素を削除
+        const cpuHandEl = document.getElementById("cpuHand");
+        if (cpuHandEl.lastElementChild) cpuHandEl.lastElementChild.remove();
+
+        // 戻されたカードを公開するため、中央に一瞬表示
+        revealBurnedCard(burnedCard);
+
+        setMessage(`BURN発動！相手の最後の1枚「${burnedCard.rank}」を山札に戻した`);
+        // バースト判定を再評価（相手が救済される可能性もある）
+        state.cpuBust = isBust(state.cpuHand);
+        updateUI();
+        await wait(1600);
+      }
+    } else if (sc.type === "double") {
+      // 両者のベットを2倍（コイン残量を超えない）
+      state.playerBet = Math.min(state.playerBet * 2, state.playerCoins);
+      state.cpuBet = Math.min(state.cpuBet * 2, state.cpuCoins);
+      setMessage(`ベット2倍！あなた${state.playerBet}ダメ / 相手${state.cpuBet}ダメ`);
+      updateUI();
+      await wait(1400);
+    } else if (sc.type === "noGoal") {
+      // ゴール撤廃、スコア勝負
+      state.noGoalMode = true;
+      // バースト状態を解除
+      state.playerBust = false;
+      state.cpuBust = false;
+      setMessage(`NO GOAL！バースト概念なし、スコア勝負へ`);
+      const goalEl = document.getElementById("goalValue").parentElement;
+      goalEl.classList.add("changed");
+      setTimeout(() => goalEl.classList.remove("changed"), 800);
+      updateUI();
+      await wait(1400);
+    } else if (sc.type === "cancel") {
+      // 相手が直前に使った1枚を探す
+      const lastCpuUsed = findLastUsedSpecialBy("cpu");
+      if (!lastCpuUsed) {
+        setMessage(`CANCEL — 相手がまだ特殊カードを使っておらず不発`);
+        updateUI();
+        await wait(1400);
+      } else if (!isPersistentEffect(lastCpuUsed.card)) {
+        setMessage(`CANCEL — 相手の「${specialCardDisplay(lastCpuUsed.card).label}」は既に効果が終わっており無効化できず不発`);
+        updateUI();
+        await wait(1800);
+      } else {
+        // 効果を巻き戻す
+        revertSpecialCardEffect("cpu", lastCpuUsed.card);
+        // 使用済み履歴に「取り消し済み」マークを付ける（見た目で分かるように）
+        lastCpuUsed.cancelled = true;
+        setMessage(`CANCEL発動！相手の「${specialCardDisplay(lastCpuUsed.card).label}」を無効化`);
+        updateUI();
+        await wait(1600);
+      }
+    } else if (sc.type === "reveal") {
+      // 相手の手札を全部公開
+      setMessage(`REVEAL発動！相手の手札を公開`);
+      await revealCpuHandByReveal();
+      updateUI();
+      await wait(1200);
+    } else if (sc.type === "bluff") {
+      // BIG SHOW — 派手な演出だけ、効果は何もない
+      showBigShowEffect();
+      setMessage(bigShowFakeMessages());
+      await wait(2400);
+    } else if (sc.type === "scrap") {
+      // SCRAP — 手札の特殊カードを1枚選んで捨てて、代わりに3枚引く
+      // プレイヤー選択UI: 次に選ぶ特殊カードを1枚捨てる
+      if (state.playerSpecials.length === 0) {
+        // 捨てる候補がない → 捨てずに3枚引くだけ
+        setMessage(`SCRAP発動！捨てる手札がないので特殊カード3枚だけドロー`);
+        for (let i = 0; i < 3; i++) state.playerSpecials.push(generateSpecialCard());
+        updateUI();
+        await wait(1400);
+      } else {
+        setMessage(`SCRAP発動！捨てる特殊カードを選んでください…`);
+        updateUI();
+        // プレイヤーが1枚選ぶまで待つ
+        const discardedIdx = await waitForPlayerScrapChoice();
+        if (discardedIdx !== null) {
+          const discarded = state.playerSpecials.splice(discardedIdx, 1)[0];
+          const discardedLabel = specialCardDisplay(discarded).label;
+          setMessage(`「${discardedLabel}」を捨てた！特殊カード3枚ドロー`);
+        } else {
+          setMessage(`SCRAP — キャンセルされたが3枚ドロー`);
+        }
+        for (let i = 0; i < 3; i++) state.playerSpecials.push(generateSpecialCard());
+        updateUI();
+        await wait(1400);
+      }
+    } else {
+      // ドロー系：山札に対象カードがあるか確認
+      const targetRank = specialValueToRank(sc.value);
+      const deckIdx = state.deck.findIndex(c => c.rank === targetRank);
+
+      if (deckIdx === -1) {
+        setMessage(`特殊カード「${sc.value}を引く」 — 山札に${sc.value}がなく不発`);
+        updateUI();
+        await wait(1500);
+      } else {
+        const drawnCard = state.deck.splice(deckIdx, 1)[0];
+        state.usedCards.push(drawnCard);
+        state.playerHand.push(drawnCard);
+        const cardEl = createCardEl(drawnCard, true, false);
+        document.getElementById("playerHand").appendChild(cardEl);
+
+        setMessage(`特殊カード発動！${sc.value}を引いた`);
+        await wait(400);
+        updateUI();
+
+        if (isBust(state.playerHand)) {
+          state.playerBust = true;
+          setMessage(`バースト！（${calcScore(state.playerHand)}）、でもまだ引けるよ`);
+        }
+        updateUI();
+        await wait(800);
+      }
+    }
+
+    // 特殊カードはターンを消費しない
+    if (state.phase === "playing" && state.currentTurn === "player") {
+      setMessage("ヒットかスタンド、または特殊カードを使用");
+      updateUI();
+    }
+  }
+
+  // CPUが特殊カード（指定したインデックス）を使用
+  async function useCpuSpecialCard(idx) {
+    if (idx < 0 || idx >= state.cpuSpecials.length) return;
+    const sc = state.cpuSpecials[idx];
+
+    // 相手の特殊カードは実カード表示ではなくバッジで枚数管理されているので、
+    // 裏向きカードの消滅アニメーションは行わず、少し間を置いて使用感を出す
+    await wait(200);
+    state.cpuSpecials.splice(idx, 1);
+
+    // 使用されたカードを画面中央に公開表示
+    revealSpecialCard(sc);
+    // このラウンドの使用履歴に追加
+    recordUsedSpecial("cpu", sc);
+    // UI更新（使用済みカードリストが即反映される）
+    updateUI();
+
+    // 特殊カードが使われると場の状況が変わるので、両者のスタンド状態をリセット
+    state.playerStand = false;
+    state.cpuStand = false;
+
+    if (sc.type === "goal") {
+      state.goal = sc.value;
+      setMessage(`相手がゴール変更！${sc.value}が新しい目標`);
+      const goalEl = document.getElementById("goalValue").parentElement;
+      goalEl.classList.add("changed");
+      setTimeout(() => goalEl.classList.remove("changed"), 800);
+      state.playerBust = isBust(state.playerHand);
+      state.cpuBust = isBust(state.cpuHand);
+      updateUI();
+      await wait(1400);
+    } else if (sc.type === "coin") {
+      // HEAL: CPUのライフ+1回復
+      const before = state.cpuCoins;
+      state.cpuCoins = Math.min(state.cpuCoins + 1, INITIAL_COINS);
+      if (state.cpuCoins > before) {
+        setMessage(`相手がHEAL使用！ライフ+1回復`);
+      } else {
+        setMessage(`相手がHEAL使用 — ライフ満タンで不発`);
+      }
+      updateUI();
+      await wait(1400);
+    } else if (sc.type === "betUp") {
+      // 相手（=プレイヤー）のベットを+1
+      const newBet = Math.min(state.playerBet + 1, state.playerCoins);
+      if (newBet > state.playerBet) {
+        state.playerBet = newBet;
+        setMessage(`相手が「ベット+1」使用！あなたの被ダメージ${state.playerBet}`);
+      } else {
+        setMessage(`相手が「ベット+1」使用！でもあなたのライフ不足で効果なし`);
+      }
+      updateUI();
+      await wait(1400);
+    } else if (sc.type === "betUp2") {
+      // 相手（=プレイヤー）のベットを+2
+      const newBet = Math.min(state.playerBet + 2, state.playerCoins);
+      const diff = newBet - state.playerBet;
+      if (diff > 0) {
+        state.playerBet = newBet;
+        setMessage(`相手がBET++使用！あなたの被ダメージ+${diff}で${state.playerBet}`);
+      } else {
+        setMessage(`相手がBET++使用！でもあなたのライフ不足で効果なし`);
+      }
+      updateUI();
+      await wait(1400);
+    } else if (sc.type === "shield") {
+      // CPU自身のベット-1
+      const newBet = Math.max(state.cpuBet - 1, 0);
+      const diff = state.cpuBet - newBet;
+      state.cpuBet = newBet;
+      if (diff > 0) {
+        setMessage(`相手がSHIELD使用！相手の被ダメージ${state.cpuBet}`);
+      } else {
+        setMessage(`相手がSHIELD使用 — ベット既に0のため不発`);
+      }
+      updateUI();
+      await wait(1400);
+    } else if (sc.type === "shield2") {
+      // CPU自身のベット-2
+      const newBet = Math.max(state.cpuBet - 2, 0);
+      const diff = state.cpuBet - newBet;
+      state.cpuBet = newBet;
+      if (diff > 0) {
+        setMessage(`相手がSHIELD++使用！相手の被ダメージ-${diff}で${state.cpuBet}`);
+      } else {
+        setMessage(`相手がSHIELD++使用 — ベット既に0のため不発`);
+      }
+      updateUI();
+      await wait(1400);
+    } else if (sc.type === "raise") {
+      // CPU側のRAISE：永続ベットを+1、両者の現ラウンドベットにも反映
+      state.permanentBet += 1;
+      state.playerBet = Math.min(state.playerBet + 1, state.playerCoins);
+      state.cpuBet = Math.min(state.cpuBet + 1, state.cpuCoins);
+      setMessage(`相手がRAISE発動！以降の初期ベットが永続+1（現在 +${state.permanentBet}）`);
+      updateUI();
+      await wait(1400);
+    } else if (sc.type === "swap") {
+      // CPUのSWAP：両者の手札の最後の1枚を交換
+      if (state.playerHand.length === 0 || state.cpuHand.length === 0) {
+        setMessage(`相手がSWAP使用 — どちらかの手札が空で不発`);
+        updateUI();
+        await wait(1400);
+      } else {
+        const playerLast = state.playerHand[state.playerHand.length - 1];
+        const cpuLast = state.cpuHand[state.cpuHand.length - 1];
+        setMessage(`相手がSWAP発動！「${playerLast.rank}」と「${cpuLast.rank}」を交換`);
+        revealBurnedCard(playerLast);
+        revealBurnedCard(cpuLast);
+        await wait(800);
+        state.playerHand[state.playerHand.length - 1] = cpuLast;
+        state.cpuHand[state.cpuHand.length - 1] = playerLast;
+        rebuildHandDOM("player");
+        rebuildHandDOM("cpu");
+        state.playerBust = isBust(state.playerHand);
+        state.cpuBust = isBust(state.cpuHand);
+        updateUI();
+        await wait(1000);
+      }
+    } else if (sc.type === "burn") {
+      // プレイヤーの最後の手札を山札に戻す
+      if (state.playerHand.length === 0) {
+        setMessage(`相手がBURN使用 — あなたの手札がなく不発`);
+        updateUI();
+        await wait(1400);
+      } else {
+        const burnedCard = state.playerHand.pop();
+        state.deck.push(burnedCard);
+        const uIdx = state.usedCards.findIndex(c => c.rank === burnedCard.rank);
+        if (uIdx !== -1) state.usedCards.splice(uIdx, 1);
+        const playerHandEl = document.getElementById("playerHand");
+        if (playerHandEl.lastElementChild) playerHandEl.lastElementChild.remove();
+
+        revealBurnedCard(burnedCard);
+
+        setMessage(`相手がBURN使用！あなたの最後の1枚「${burnedCard.rank}」が山札に戻された`);
+        state.playerBust = isBust(state.playerHand);
+        updateUI();
+        await wait(1600);
+      }
+    } else if (sc.type === "double") {
+      state.playerBet = Math.min(state.playerBet * 2, state.playerCoins);
+      state.cpuBet = Math.min(state.cpuBet * 2, state.cpuCoins);
+      setMessage(`相手がベット2倍！あなた${state.playerBet}ダメ / 相手${state.cpuBet}ダメ`);
+      updateUI();
+      await wait(1400);
+    } else if (sc.type === "noGoal") {
+      state.noGoalMode = true;
+      state.playerBust = false;
+      state.cpuBust = false;
+      setMessage(`相手がNO GOAL使用！スコア勝負へ`);
+      const goalEl = document.getElementById("goalValue").parentElement;
+      goalEl.classList.add("changed");
+      setTimeout(() => goalEl.classList.remove("changed"), 800);
+      updateUI();
+      await wait(1400);
+    } else if (sc.type === "cancel") {
+      // プレイヤーが直前に使った1枚を探す
+      const lastPlayerUsed = findLastUsedSpecialBy("player");
+      if (!lastPlayerUsed) {
+        setMessage(`相手がCANCEL使用 — あなたがまだ特殊カードを使っておらず不発`);
+        updateUI();
+        await wait(1400);
+      } else if (!isPersistentEffect(lastPlayerUsed.card)) {
+        setMessage(`相手がCANCEL使用 — あなたの「${specialCardDisplay(lastPlayerUsed.card).label}」は効果が終わっており不発`);
+        updateUI();
+        await wait(1800);
+      } else {
+        revertSpecialCardEffect("player", lastPlayerUsed.card);
+        lastPlayerUsed.cancelled = true;
+        setMessage(`相手がCANCEL発動！あなたの「${specialCardDisplay(lastPlayerUsed.card).label}」が無効化された`);
+        updateUI();
+        await wait(1600);
+      }
+    } else if (sc.type === "reveal") {
+      // CPUがREVEAL → プレイヤーの手札は元々見えているので、演出だけ
+      state.cpuCanSeePlayerHand = true;
+      setMessage(`相手がREVEAL使用！あなたの手札を見た`);
+      updateUI();
+      await wait(1400);
+    } else if (sc.type === "bluff") {
+      // BIG SHOW — 派手演出、効果なし
+      showBigShowEffect();
+      setMessage(`相手がBIG SHOWを発動！${bigShowFakeMessages()}`);
+      await wait(2400);
+    } else if (sc.type === "scrap") {
+      // CPUは自動で最も不要なカードを選んで捨てる
+      let discardIdx = -1;
+      // しょぼカード（DRAW 0, GOAL 18）を優先的に捨てる
+      for (let i = 0; i < state.cpuSpecials.length; i++) {
+        const c = state.cpuSpecials[i];
+        if ((c.type === "draw" && c.value === 0) || (c.type === "goal" && c.value === 18)) {
+          discardIdx = i;
+          break;
+        }
+      }
+      // それ以外はBIG SHOWやBET-のような微妙なカードを捨てる
+      if (discardIdx === -1) {
+        for (let i = 0; i < state.cpuSpecials.length; i++) {
+          const c = state.cpuSpecials[i];
+          if (c.type === "bluff") {
+            discardIdx = i;
+            break;
+          }
+        }
+      }
+      // それでも無ければ最後の1枚を捨てる
+      if (discardIdx === -1 && state.cpuSpecials.length > 0) {
+        discardIdx = state.cpuSpecials.length - 1;
+      }
+      if (discardIdx !== -1) {
+        const discarded = state.cpuSpecials.splice(discardIdx, 1)[0];
+        const label = specialCardDisplay(discarded).label;
+        setMessage(`相手がSCRAP発動！「${label}」を捨てて3枚ドロー`);
+      } else {
+        setMessage(`相手がSCRAP発動！特殊カード3枚ドロー`);
+      }
+      for (let i = 0; i < 3; i++) state.cpuSpecials.push(generateSpecialCard());
+      updateUI();
+      await wait(1400);
+    } else {
+      // ドロー系
+      const targetRank = specialValueToRank(sc.value);
+      const deckIdx = state.deck.findIndex(c => c.rank === targetRank);
+
+      if (deckIdx === -1) {
+        setMessage(`相手の特殊カード「${sc.value}を引く」 — 不発`);
+        updateUI();
+        await wait(1400);
+      } else {
+        const drawnCard = state.deck.splice(deckIdx, 1)[0];
+        state.usedCards.push(drawnCard);
+        state.cpuHand.push(drawnCard);
+        // DRAW で引いたカードは表向きで表示（効果の一部として公開情報）
+        const cardEl = createCardEl(drawnCard, true, false);
+        document.getElementById("cpuHand").appendChild(cardEl);
+
+        setMessage(`相手が「${sc.value}を引く」を使用`);
+        await wait(400);
+        updateUI();
+
+        if (isBust(state.cpuHand)) {
+          state.cpuBust = true;
+        }
+        updateUI();
+        await wait(1000);
+      }
+    }
+  }
+
+  // CPUが使いたい特殊カードのインデックスを探す
+  function findCpuBestSpecial() {
+    const myScore = calcScore(state.cpuHand);
+    const goal = state.goal;
+
+    // 1. ぴったりgoalに到達するドローカードがあれば最優先
+    const needed = goal - myScore;
+    if (needed >= 1 && needed <= 9) {
+      for (let i = 0; i < state.cpuSpecials.length; i++) {
+        const sc = state.cpuSpecials[i];
+        if (sc.type === "draw" && sc.value === needed) {
+          const targetRank = specialValueToRank(sc.value);
+          if (state.deck.some(c => c.rank === targetRank)) {
+            return i;
+          }
+        }
+      }
+    }
+
+    // 2. バーストしているなら、ゴールを上げて復活
+    if (myScore > goal) {
+      for (let i = 0; i < state.cpuSpecials.length; i++) {
+        const sc = state.cpuSpecials[i];
+        if (sc.type === "goal" && sc.value >= myScore) {
+          return i;
+        }
+      }
+    }
+
+    // 2.5. 自分の最後の1枚が邪魔（バーストや高すぎる）で、相手の最後の1枚が魅力的そうな時にSWAP
+    //      判断基準：自分の最後の1枚 >= 8（大きい数字）かつ相手の見えている合計が低い
+    //      あるいは自分がバースト中で、SWAPで最後の1枚を小さい値と交換すれば救済できる可能性
+    if (state.cpuHand.length > 0 && state.playerHand.length > 0) {
+      const myLast = cardValue(state.cpuHand[state.cpuHand.length - 1].rank);
+      const theirLast = cardValue(state.playerHand[state.playerHand.length - 1].rank);
+      // 自分がバースト、交換すれば救われそう
+      const wouldSaveMe = (myScore > goal) && (myScore - myLast + theirLast <= goal);
+      // 自分が良いスコア、相手に邪魔を押し付けられる（相手をバーストさせられる可能性）
+      const playerVisibleSum = state.playerHand.reduce((s, c) => s + cardValue(c.rank), 0);
+      const wouldBustThem = (playerVisibleSum - theirLast + myLast > goal) && (myScore + theirLast - myLast <= goal);
+      if (wouldSaveMe || wouldBustThem) {
+        for (let i = 0; i < state.cpuSpecials.length; i++) {
+          if (state.cpuSpecials[i].type === "swap") return i;
+        }
+      }
+    }
+
+    // 3. チップ+1カードは常に使う（使って損はない）
+    for (let i = 0; i < state.cpuSpecials.length; i++) {
+      if (state.cpuSpecials[i].type === "coin") return i;
+    }
+
+    // 3.5. RAISEは自分のライフが相手より多い時（リードしてる時）に使う。
+    //      劣勢で使うと自滅するので避ける。
+    if (state.cpuCoins > state.playerCoins) {
+      for (let i = 0; i < state.cpuSpecials.length; i++) {
+        if (state.cpuSpecials[i].type === "raise") return i;
+      }
+    }
+
+    // 4. スコアが高く（17以上）かつバーストしていない＝有利なとき、相手のベット増加系を使う
+    //    BET++ > BET+ の順で優先（効果が大きい方を先に）
+    if (myScore >= 17 && myScore <= goal) {
+      for (let i = 0; i < state.cpuSpecials.length; i++) {
+        if (state.cpuSpecials[i].type === "betUp2") return i;
+      }
+      for (let i = 0; i < state.cpuSpecials.length; i++) {
+        if (state.cpuSpecials[i].type === "betUp") return i;
+      }
+    }
+
+    // 5. スコアが低く（14以下）＝不利そうなとき、自分のSHIELD系を使う
+    //    SHIELD++ > SHIELD の順で優先（ベットを大きく下げられる方を先に、ただし下げすぎない）
+    if (myScore <= 14) {
+      // SHIELD++はcpuBetが2以上の時だけ意味がある（0にするよりは小刻みに下げたい）
+      if (state.cpuBet >= 2) {
+        for (let i = 0; i < state.cpuSpecials.length; i++) {
+          if (state.cpuSpecials[i].type === "shield2") return i;
+        }
+      }
+      for (let i = 0; i < state.cpuSpecials.length; i++) {
+        if (state.cpuSpecials[i].type === "shield") return i;
+      }
+    }
+
+    // 6. 自分が有利（17以上でバーストしてない）なとき、DOUBLE使用
+    if (myScore >= 17 && myScore <= goal) {
+      for (let i = 0; i < state.cpuSpecials.length; i++) {
+        if (state.cpuSpecials[i].type === "double") return i;
+      }
+    }
+
+    // 7. バーストしているが、ゴール変更で救済できないとき、NO GOALで救済
+    if (myScore > goal) {
+      for (let i = 0; i < state.cpuSpecials.length; i++) {
+        if (state.cpuSpecials[i].type === "noGoal") return i;
+      }
+    }
+
+    // 8. 相手が多く引いている＝バーストの可能性が高いとき、BURNで相手の最後を戻す
+    //    ただし相手のスコアが分からないので、相手が3枚以上引いているときだけ発動
+    if (state.playerHand.length >= 3) {
+      for (let i = 0; i < state.cpuSpecials.length; i++) {
+        if (state.cpuSpecials[i].type === "burn") return i;
+      }
+    }
+
+    // 9. プレイヤーが持続効果カードを直前に使っていたらCANCELで無効化
+    //    特に NO GOAL / GOAL / DOUBLE / CHIP は無効化したい
+    const lastPlayerUsed = findLastUsedSpecialBy("player");
+    if (lastPlayerUsed && isPersistentEffect(lastPlayerUsed.card)) {
+      // 影響が大きい持続効果だったらCANCELを使う
+      const impactful = ["noGoal", "goal", "double", "coin", "betUp"];
+      if (impactful.includes(lastPlayerUsed.card.type)) {
+        for (let i = 0; i < state.cpuSpecials.length; i++) {
+          if (state.cpuSpecials[i].type === "cancel") return i;
+        }
+      }
+    }
+
+    // 10. 自分のターン冒頭、相手が2枚以上引いていて状況判断したいときREVEAL
+    //     ゲーム中盤以降（4枚目以降）で使うのが効果的
+    if (state.playerHand.length >= 3 && state.cpuHand.length >= 2) {
+      for (let i = 0; i < state.cpuSpecials.length; i++) {
+        if (state.cpuSpecials[i].type === "reveal") return i;
+      }
+    }
+
+    // 11. 手持ちが5枚以上溜まってきたら、効果が薄いカード（DRAW 0 / GOAL 18）を消化する
+    if (state.cpuSpecials.length >= 5) {
+      for (let i = 0; i < state.cpuSpecials.length; i++) {
+        const sc = state.cpuSpecials[i];
+        if (sc.type === "draw" && sc.value === 0) return i;
+        if (sc.type === "goal" && sc.value === 18) return i;
+      }
+    }
+
+    // 12. SCRAPは不要カードが2枚以上ある時に使う（圧縮ドロー）
+    const junkCount = state.cpuSpecials.filter(c =>
+      (c.type === "draw" && c.value === 0) ||
+      (c.type === "goal" && c.value === 18) ||
+      c.type === "bluff"
+    ).length;
+    if (junkCount >= 2) {
+      for (let i = 0; i < state.cpuSpecials.length; i++) {
+        if (state.cpuSpecials[i].type === "scrap") return i;
+      }
+    }
+
+    // 13. BIG SHOW（bluff）は手札が6枚以上溜まったらハッタリのため使う
+    if (state.cpuSpecials.length >= 6) {
+      for (let i = 0; i < state.cpuSpecials.length; i++) {
+        if (state.cpuSpecials[i].type === "bluff") return i;
+      }
+    }
+
+    // 6. スコアが低いとき、大きい数字のドローカードを使う
+    if (myScore <= 14) {
+      for (const wanted of [9, 8, 7]) {
+        for (let i = 0; i < state.cpuSpecials.length; i++) {
+          const sc = state.cpuSpecials[i];
+          if (sc.type === "draw" && sc.value === wanted &&
+              myScore + wanted <= goal &&
+              state.deck.some(c => c.rank === specialValueToRank(wanted))) {
+            return i;
+          }
+        }
+      }
+    }
+
+    return -1;
+  }
+
+  async function cpuAction() {
+    if (state.phase !== "playing") return;
+
+    // 特殊カードを連続使用できるので、ループで使い切れるまで使う
+    let safetyLimit = 10;  // 無限ループ防止
+    while (safetyLimit-- > 0) {
+      const bestIdx = findCpuBestSpecial();
+      if (bestIdx === -1) break;
+      await useCpuSpecialCard(bestIdx);
+      // goalが変わった可能性、myScoreも変わった可能性があるのでループ続行で再判定
+    }
+
+    // その後、通常のヒット/スタンド判断
+    if (cpuShouldHit()) {
+      state.cpuStand = false;
+      setMessage("相手がヒット");
+      await wait(500);
+      await dealCardTo("cpu");
+      await wait(300);
+      if (isBust(state.cpuHand)) {
+        state.cpuBust = true;
+      }
+    } else {
+      setMessage("相手がスタンド");
+      state.cpuStand = true;
+      await wait(900);
+    }
+    updateUI();
+    await advanceTurn();
+  }
+
+  function setMessage(text, type = "") {
+    const msg = document.getElementById("message");
+    msg.textContent = text;
+    msg.className = "message " + type;
+  }
+
+  // コイントス演出
+  async function coinToss() {
+    const overlay = document.getElementById("coinOverlay");
+    const coin = document.getElementById("coin");
+    const result = document.getElementById("coinResult");
+    overlay.classList.add("show");
+    coin.textContent = "?";
+    result.textContent = "";
+    coin.classList.remove("spinning");
+    void coin.offsetWidth;
+    coin.classList.add("spinning");
+
+    const playerFirst = Math.random() < 0.5;
+    await wait(1200);
+    coin.textContent = playerFirst ? "表" : "裏";
+    result.textContent = playerFirst ? "あなたの先攻です" : "相手の先攻です";
+    await wait(1400);
+    overlay.classList.remove("show");
+    return playerFirst ? "player" : "cpu";
+  }
+
+  // 次のターンに進める
+  async function advanceTurn() {
+    // 両者が現在スタンド状態なら勝負フェーズへ
+    if (state.playerStand && state.cpuStand) {
+      await judgeResult();
+      return;
+    }
+    // 単純に相手にターンを渡す
+    if (state.currentTurn === "player") {
+      state.currentTurn = "cpu";
+      updateUI();
+      await wait(800);
+      await cpuAction();
+    } else {
+      state.currentTurn = "player";
+      setMessage("あなたのターン");
+      updateUI();
+    }
+  }
+
+  // CPUの判断ロジック（基本AI）
+  function cpuShouldHit() {
+    const myScore = calcScore(state.cpuHand);
+    const playerScore = calcScore(state.playerHand);
+    const playerDone = state.playerStand || state.playerBust;
+
+    // 既にバースト状態ならさらに引くのはリスクが高い、基本止める
+    // (バースト後のヒットは特殊能力前提の選択肢)
+    if (myScore > 21) return false;
+
+    // 相手が確定していて、こちらが既に勝っているなら止める
+    if (playerDone) {
+      if (state.playerBust) {
+        // 相手バースト、こちらセーフなら止める
+        if (myScore <= 21) return false;
+      } else {
+        // 相手がスタンド
+        if (myScore > playerScore && myScore <= 21) return false; // 既に勝ってる
+        if (myScore === playerScore) {
+          // 同点は引き分けなので、リスク取って勝ちに行く（17以上なら止める）
+          return myScore < 17;
+        }
+        // 負けている、まだ引ける可能性があれば引く
+        // 17以上で負けてたら諦めて止めるのも手だが、勝負に行かせる
+        return myScore < playerScore && myScore < 21;
+      }
+    }
+
+    // 相手まだ動けるので標準ロジック：17以上で止まる
+    return myScore < 17;
+  }
+
+  // プレイヤー：ヒット
+  async function playerHit() {
+    if (state.currentTurn !== "player" || state.phase !== "playing") return;
+
+    // 一度スタンドしていても、ヒットを選び直せる
+    state.playerStand = false;
+
+    await dealCardTo("player");
+    await wait(200);
+    if (isBust(state.playerHand)) {
+      state.playerBust = true;
+      setMessage(`バースト！（${calcScore(state.playerHand)}）、でもまだ引けるよ`);
+    }
+    updateUI();
+    await wait(300);
+    await advanceTurn();
+  }
+
+  // プレイヤー：スタンド
+  async function playerStand() {
+    if (state.currentTurn !== "player" || state.phase !== "playing") return;
+    state.playerStand = true;
+    setMessage("スタンドしました");
+    updateUI();
+    await wait(600);
+    await advanceTurn();
+  }
+
+  // 勝敗判定（ショーダウン）
+  async function judgeResult() {
+    // ショーダウン演出
+    setMessage("両者スタンド — 勝負！");
+    await wait(900);
+
+    // 相手の手札を1枚ずつめくる
+    await revealCpuHand();
+    await wait(500);
+
+    // フェーズを終了にしてスコアを公開
+    state.phase = "finished";
+    updateUI();
+    await wait(500);
+
+    const playerScore = calcScore(state.playerHand);
+    const cpuScore = calcScore(state.cpuHand);
+
+    let result, message;
+    if (state.noGoalMode) {
+      // ゴール撤廃モード：バーストなし、スコアが高い方の勝ち
+      if (playerScore > cpuScore) {
+        result = "win";
+        message = `NO GOALモード — あなた ${playerScore} vs 相手 ${cpuScore} — 相手に${state.cpuBet}ダメージ`;
+      } else if (playerScore < cpuScore) {
+        result = "lose";
+        message = `NO GOALモード — あなた ${playerScore} vs 相手 ${cpuScore} — ${state.playerBet}ダメージ被弾`;
+      } else {
+        result = "push";
+        message = `NO GOALモード — 両者 ${playerScore} — 引き分け`;
+      }
+    } else if (state.playerBust && state.cpuBust) {
+      // 両者バースト：ゴールからの超過量が大きい方（よりバースト）の負け、同点なら引き分け
+      if (playerScore > cpuScore) {
+        // プレイヤーの方が超過量が大きい → プレイヤーの負け
+        result = "lose";
+        message = `両者バースト（あなた ${playerScore} / 相手 ${cpuScore}）— あなたの方がバーストが大きい、${state.playerBet}ダメージ被弾`;
+      } else if (playerScore < cpuScore) {
+        // CPUの方が超過量が大きい → プレイヤーの勝ち
+        result = "win";
+        message = `両者バースト（あなた ${playerScore} / 相手 ${cpuScore}）— 相手の方がバーストが大きい、相手に${state.cpuBet}ダメージ`;
+      } else {
+        // 同点バースト → 引き分け
+        result = "push";
+        message = `両者バースト同点（${playerScore}）— 引き分け、ダメージなし`;
+      }
+    } else if (state.playerBust) {
+      result = "lose";
+      message = `あなたバースト（${playerScore}）、相手 ${cpuScore} — ${state.playerBet}ダメージ被弾`;
+    } else if (state.cpuBust) {
+      result = "win";
+      message = `相手バースト（${cpuScore}）、あなた ${playerScore} — 相手に${state.cpuBet}ダメージ`;
+    } else if (playerScore > cpuScore) {
+      result = "win";
+      message = `あなた ${playerScore} vs 相手 ${cpuScore} — 相手に${state.cpuBet}ダメージ`;
+    } else if (playerScore < cpuScore) {
+      result = "lose";
+      message = `あなた ${playerScore} vs 相手 ${cpuScore} — ${state.playerBet}ダメージ被弾`;
+    } else {
+      result = "push";
+      message = `両者 ${playerScore} — 引き分け、ダメージなし`;
+    }
+
+    state.stats[result]++;
+    updateStats();
+
+    // ライフの変動（ライフ制：敗者だけダメージを受ける、勝者側のライフは変動なし）
+    if (result === "win") {
+      // プレイヤーの勝ち → 相手のライフ-cpuBet
+      state.cpuCoins = Math.max(0, state.cpuCoins - state.cpuBet);
+    } else if (result === "lose") {
+      // プレイヤーの負け → 自分のライフ-playerBet
+      state.playerCoins = Math.max(0, state.playerCoins - state.playerBet);
+    } else if (result === "doubleBust") {
+      // 両者負け：両者ダメージ
+      state.playerCoins = Math.max(0, state.playerCoins - state.playerBet);
+      state.cpuCoins = Math.max(0, state.cpuCoins - state.cpuBet);
+    }
+    // pushはダメージなし
+
+    const msgType = result === "win" ? "win" :
+                    result === "lose" ? "lose" :
+                    result === "doubleBust" ? "double-bust" : "push";
+    setMessage(message, msgType);
+    updateUI();
+
+    await wait(1800);
+
+    // ゲーム全体の終了判定
+    if (state.playerCoins <= 0 || state.cpuCoins <= 0) {
+      await endGame();
+    }
+  }
+
+  // ゲーム全体終了
+  async function endGame() {
+    state.gameOver = true;
+    const overlay = document.getElementById("finalOverlay");
+    const title = document.getElementById("finalTitle");
+    const sub = document.getElementById("finalSub");
+
+    if (state.playerCoins <= 0 && state.cpuCoins <= 0) {
+      title.textContent = "引き分け";
+      title.className = "final-title push";
+      sub.textContent = "両者のライフが同時に尽きました";
+    } else if (state.cpuCoins <= 0) {
+      title.textContent = "勝利！";
+      title.className = "final-title win";
+      sub.textContent = `${state.roundNum}ラウンドで相手のライフを0にしました`;
+    } else {
+      title.textContent = "敗北…";
+      title.className = "final-title lose";
+      sub.textContent = `${state.roundNum}ラウンドでライフが尽きました`;
+    }
+
+    overlay.classList.add("show");
+  }
+
+  // ラウンド開始
+  async function startRound() {
+    if (state.gameOver) return;
+
+    // 初回ラウンドか判定（gameStartedフラグを使って明確に管理）
+    const isFirstRound = !state.gameStarted;
+    state.gameStarted = true;
+
+    // 2ラウンド目以降はラウンド番号を増やす（初回だけそのまま）
+    if (state.phase === "finished") {
+      state.roundNum++;
+    }
+    // ラウンドごとの初期ベット = 1 + 永続ベット加算量（RAISEカードで増加）
+    // ただしライフが足りなければライフ残量まで（致命傷自動制御）
+    const baseBet = 1 + state.permanentBet;
+    state.playerBet = Math.min(baseBet, state.playerCoins);
+    state.cpuBet = Math.min(baseBet, state.cpuCoins);
+
+    // 特殊カードの配布：初回は3枚、以降は毎ラウンド1枚ずつ追加
+    const drawCount = isFirstRound ? INITIAL_SPECIALS : 1;
+    for (let i = 0; i < drawCount; i++) {
+      state.playerSpecials.push(generateSpecialCard());
+      state.cpuSpecials.push(generateSpecialCard());
+    }
+
+    state.deck = createDeck();
+    state.usedCards = [];
+    state.playerHand = [];
+    state.cpuHand = [];
+    // このラウンドの使用済み特殊カードをクリア
+    state.usedSpecialsThisRound = [];
+    state.playerStand = false;
+    state.cpuStand = false;
+    state.playerBust = false;
+    state.cpuBust = false;
+    state.phase = "idle";
+    state.currentTurn = null;
+    // ゴールを21にリセット、noGoalModeも解除
+    state.goal = DEFAULT_GOAL;
+    state.noGoalMode = false;
+    // REVEAL状態もリセット
+    state.playerCanSeeCpuHand = false;
+    state.cpuCanSeePlayerHand = false;
+
+    document.getElementById("playerHand").innerHTML = "";
+    document.getElementById("cpuHand").innerHTML = "";
+    updateUI();
+
+    setMessage(`ラウンド ${state.roundNum} — 負けたら あなた ${state.playerBet} / 相手 ${state.cpuBet} ダメージ`);
+    await wait(1200);
+
+    // 先攻の決定：初回のみコイントス、以降は前ラウンドと逆
+    let firstPlayer;
+    if (state.firstPlayerNextRound === null) {
+      // 初回：コイントスで決定
+      firstPlayer = await coinToss();
+    } else {
+      // 2ラウンド目以降：前ラウンドの後攻が先攻になる（交互入れ替え）
+      firstPlayer = state.firstPlayerNextRound;
+      setMessage(firstPlayer === "player" ? "今回はあなたの先攻" : "今回は相手の先攻");
+      await wait(900);
+    }
+    state.currentTurn = firstPlayer;
+    // 次のラウンドの先攻を記録（交互入れ替え）
+    state.firstPlayerNextRound = firstPlayer === "player" ? "cpu" : "player";
+
+    // 初期配布：先攻→後攻→先攻→後攻（全部表）
+    setMessage("カードを配ります…");
+    await wait(400);
+    const order = firstPlayer === "player"
+      ? ["player", "cpu", "player", "cpu"]
+      : ["cpu", "player", "cpu", "player"];
+    for (const who of order) {
+      await dealCardTo(who);
+      await wait(200);
+    }
+    await wait(300);
+
+    state.phase = "playing";
+    if (state.currentTurn === "player") {
+      setMessage("あなたのターン — ヒットかスタンド");
+      updateUI();
+    } else {
+      setMessage("相手のターン");
+      updateUI();
+      await wait(600);
+      await cpuAction();
+    }
+  }
+
+  // ゲーム全体をリスタート
+  function restartGame() {
+    state.playerCoins = INITIAL_COINS;
+    state.cpuCoins = INITIAL_COINS;
+    state.roundNum = 1;
+    state.playerBet = 1;
+    state.cpuBet = 1;
+    state.gameOver = false;
+    state.gameStarted = false;
+    state.stats = { win: 0, lose: 0, push: 0, doubleBust: 0 };
+    state.phase = "idle";
+    state.playerSpecials = [];
+    state.cpuSpecials = [];
+    state.goal = DEFAULT_GOAL;
+    state.noGoalMode = false;
+    state.permanentBet = 0;
+    state.playerCanSeeCpuHand = false;
+    state.cpuCanSeePlayerHand = false;
+    state.usedSpecialsThisRound = [];
+    state.firstPlayerNextRound = null;
+    updateStats();
+    document.getElementById("finalOverlay").classList.remove("show");
+    startRound();
+  }
+
+  // 特殊カード図鑑データ（全14種）
+  // type: 効果の分類（persistent=持続効果でCANCEL可能、instant=即時効果でCANCEL不可、dud=しょぼカード）
+  const CARD_LIST = [
+    { sample: { type: "draw", value: 7 }, name: "DRAW 1〜9", desc: "山札から指定したランクを引く。山札になければ不発", kind: "instant" },
+    { sample: { type: "draw", value: 0 }, name: "DRAW 0", desc: "山札から「0」を引く。山札に0はないので必ず不発のしょぼカード", kind: "dud" },
+    { sample: { type: "goal", value: 24 }, name: "GOAL 24 / 27 / 30", desc: "場のゴールを24/27/30に変更。ラウンド中のみ有効", kind: "persistent" },
+    { sample: { type: "goal", value: 18 }, name: "GOAL 18", desc: "場のゴールを18に下げる。自分もバーストしやすくなる罠気味カード", kind: "dud" },
+    { sample: { type: "coin" }, name: "HEAL", desc: "自分のライフを+1回復（最大10まで）", kind: "persistent" },
+    { sample: { type: "betUp" }, name: "BET+", desc: "相手のベット（被ダメージ）を+1", kind: "persistent" },
+    { sample: { type: "betUp2" }, name: "BET++", desc: "相手のベットを+2。BET+の強化版", kind: "persistent" },
+    { sample: { type: "shield" }, name: "SHIELD", desc: "自分のベット（被ダメージ）を-1（最低0まで）", kind: "persistent" },
+    { sample: { type: "shield2" }, name: "SHIELD++", desc: "自分のベットを-2。SHIELDの強化版", kind: "persistent" },
+    { sample: { type: "raise" }, name: "RAISE", desc: "以降の初期ベット（被ダメージ基本値）を両者とも永続+1。累積可、RAISE直後のCANCELでのみ取消可", kind: "persistent" },
+    { sample: { type: "swap" }, name: "SWAP", desc: "両者の最後に引いたトランプを交換する。バースト判定は再計算される", kind: "instant" },
+    { sample: { type: "burn" }, name: "BURN", desc: "相手の最後に引いた手札を山札に戻す。戻したカードは公開", kind: "instant" },
+    { sample: { type: "double" }, name: "DOUBLE", desc: "両者のベットを2倍（コイン残量上限、累積可能）", kind: "persistent" },
+    { sample: { type: "noGoal" }, name: "NO GOAL", desc: "ゴール撤廃、バースト概念なしのスコア勝負に変わる。Aは11固定", kind: "persistent" },
+    { sample: { type: "cancel" }, name: "CANCEL", desc: "相手が直前に使った持続効果を無効化。即時効果が対象なら不発", kind: "instant" },
+    { sample: { type: "reveal" }, name: "REVEAL", desc: "相手の手札を全公開。CANCELされると再び伏せられる", kind: "persistent" },
+    { sample: { type: "bluff" }, name: "BIG SHOW", desc: "何も起きない。画面中央に派手な演出が出るだけのハッタリカード", kind: "dud" },
+    { sample: { type: "scrap" }, name: "SCRAP", desc: "手札の特殊カードを1枚捨てて、代わりに3枚ドロー", kind: "instant" },
+  ];
+
+  function renderCardList() {
+    const body = document.getElementById("cardListBody");
+    body.innerHTML = "";
+    CARD_LIST.forEach(entry => {
+      const row = document.createElement("div");
+      row.className = "card-list-entry";
+
+      // 左側：実カードと同じ見た目のサンプル
+      const disp = specialCardDisplay(entry.sample);
+      const visual = document.createElement("div");
+      visual.className = "entry-visual";
+      const card = document.createElement("div");
+      card.className = "special-card" + (disp.cls ? " " + disp.cls : "");
+      card.style.cursor = "default";
+      card.innerHTML = `
+        <div class="sc-label">${disp.label}</div>
+        <div class="sc-value">${disp.value}</div>
+        <div class="sc-sub">${disp.sub}</div>
+      `;
+      visual.appendChild(card);
+      row.appendChild(visual);
+
+      // 右側：名前と説明
+      const text = document.createElement("div");
+      text.className = "entry-text";
+      const name = document.createElement("div");
+      name.className = "entry-name";
+      name.textContent = entry.name;
+      text.appendChild(name);
+      const desc = document.createElement("div");
+      desc.className = "entry-desc";
+      desc.textContent = entry.desc;
+      text.appendChild(desc);
+
+      // タグ（CANCEL可否、しょぼマーク）
+      const tags = document.createElement("div");
+      tags.className = "entry-tags";
+      if (entry.kind === "persistent") {
+        const t = document.createElement("span");
+        t.className = "entry-tag persistent";
+        t.textContent = "持続効果・CANCEL可";
+        tags.appendChild(t);
+      } else if (entry.kind === "instant") {
+        const t = document.createElement("span");
+        t.className = "entry-tag instant";
+        t.textContent = "即時効果・CANCEL不可";
+        tags.appendChild(t);
+      } else if (entry.kind === "dud") {
+        const t = document.createElement("span");
+        t.className = "entry-tag dud";
+        t.textContent = "しょぼカード";
+        tags.appendChild(t);
+      }
+      text.appendChild(tags);
+
+      row.appendChild(text);
+      body.appendChild(row);
+    });
+  }
+
+  function openCardList() {
+    renderCardList();
+    document.getElementById("cardListOverlay").classList.add("show");
+  }
+
+  function closeCardList() {
+    document.getElementById("cardListOverlay").classList.remove("show");
+  }
+
+  // イベント
+  document.getElementById("hitBtn").addEventListener("click", playerHit);
+  document.getElementById("standBtn").addEventListener("click", playerStand);
+  document.getElementById("dealBtn").addEventListener("click", startRound);
+  document.getElementById("restartBtn").addEventListener("click", restartGame);
+  document.getElementById("openCardList").addEventListener("click", openCardList);
+  document.getElementById("closeCardList").addEventListener("click", closeCardList);
+  // オーバーレイの外側をクリックでも閉じる
+  document.getElementById("cardListOverlay").addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) closeCardList();
+  });
+
+  // 初回
+  startRound();
+</script>
+
+</body>
+</html>
